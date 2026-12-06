@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import io
+import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
+import tomllib
 import urllib.error
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -151,3 +155,74 @@ def test_init_agent_rules_handles_network_error(
     assert init_agent_rules.main() == 1
     assert "DOTFILES_CA_BUNDLE" in capsys.readouterr().err
     assert len(_dotfiles.REPO_TEMPLATE_REV) == 40
+
+
+def test_tasks_toml_defines_all_tasks_with_existing_scripts() -> None:
+    data = tomllib.loads((REPO_ROOT / "tasks.toml").read_text(encoding="utf-8"))
+    expected = {"setup", "pre-push", "help", "init-agent-rules"}
+    assert expected.issubset(set(data.keys()))
+    for name in expected:
+        task = data[name]
+        assert task.get("description", "").strip(), f"Task {name} missing description"
+        assert task.get("dir") == "{{cwd}}", f"Task {name} must run in {{cwd}}"
+        match = re.search(r"scripts/([A-Za-z0-9_]+\.py)", task.get("run", ""))
+        assert match, f"Task {name} run command does not reference scripts/*.py"
+        assert (REPO_ROOT / "scripts" / match.group(1)).is_file()
+
+
+def test_pre_push_gate_delegates_and_blocks_on_failure(
+    tmp_path: pathlib.Path,
+    monkeypatch,
+) -> None:
+    repo = tmp_path / "repo"
+    _init_temp_git_repo(repo)
+    calls: list[tuple[str, ...]] = []
+
+    # Without .pre-commit-config.yaml -> uses try-repo for each GATE_HOOK
+    monkeypatch.setattr(pre_push, "push_range", lambda: ["--all-files"])
+    monkeypatch.setattr(pre_push, "pre_commit", lambda *a, **k: calls.append(a) or 0)
+    assert pre_push.gate(repo) == []
+    assert any("try-repo" in c and "leak-scan" in c for c in calls)
+    assert any("try-repo" in c and "noreply-author" in c for c in calls)
+
+    # With .pre-commit-config.yaml referencing repo-template -> runs pre-push stage
+    calls.clear()
+    (repo / ".pre-commit-config.yaml").write_text(
+        "repos:\n  - repo: https://github.com/brandon-fox/repo-template\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(pre_push, "pre_commit", lambda *a, **k: calls.append(a) or 1)
+    failed = pre_push.gate(repo)
+    assert failed == ["pre-commit (pre-push stage)"]
+    assert any("run" in c and "pre-push" in c for c in calls)
+
+    # main() returns 1 when gate fails and 0 when clean
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(pre_push, "repo_root", lambda: repo)
+    assert pre_push.main() == 1
+    monkeypatch.setattr(pre_push, "pre_commit", lambda *a, **k: 0)
+    assert pre_push.main() == 0
+
+
+def test_live_mise_tasks_ls_when_mise_installed() -> None:
+    mise_exe = shutil.which("mise")
+    if not mise_exe:
+        exe_name = "mise.exe" if sys.platform == "win32" else "mise"
+        local = pathlib.Path.home() / ".local" / "bin" / exe_name
+        if local.is_file():
+            mise_exe = str(local)
+    if not mise_exe:
+        return
+    env = os.environ.copy()
+    env["DOTFILES_DIR"] = str(REPO_ROOT)
+    proc = subprocess.run(
+        [mise_exe, "tasks", "ls"],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0 and proc.stdout.strip():
+        for name in ("setup", "pre-push", "help", "init-agent-rules"):
+            assert name in proc.stdout

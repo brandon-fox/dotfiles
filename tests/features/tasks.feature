@@ -38,3 +38,26 @@ Feature: dotfiles mise tasks
     When I run init_agent_rules without FORCE
     Then AGENTS.md is unchanged
     And running init_agent_rules with FORCE=1 replaces it
+
+  @mocked
+  Scenario: pre-push task runs repo-template gate via try-repo when repo has no config
+    Given a temporary repo with no .pre-commit-config.yaml
+    When I run pre_push with mocked pre-commit returning 0
+    Then pre_push succeeds and invokes try-repo for leak-scan and noreply-author
+
+  @mocked
+  Scenario: pre-push task blocks when a gate check fails
+    Given a temporary repo with a .pre-commit-config.yaml
+    When I run pre_push with mocked pre-commit returning 1
+    Then pre_push exits non-zero
+
+  @mocked
+  Scenario: tasks.toml exposes all global mise tasks with valid scripts
+    When I inspect tasks.toml
+    Then all four global tasks have descriptions and existing scripts
+
+  @live
+  Scenario: pre-push task delegates to repo-template and blocks on gate failure
+    Given a temporary repo with no .pre-commit-config.yaml
+    When I run pre_push with a failing gate hook
+    Then pre_push exits non-zero reporting the failed hook
