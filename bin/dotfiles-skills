@@ -16,6 +16,7 @@ EOF
 
 expand_path() {
   _p="$1"
+  # shellcheck disable=SC2088,SC2016
   case "$_p" in
     "~/"*) _p="${HOME}/${_p#~/}" ;;
     '${HOME}/'*) _p="${HOME}/${_p#\$\{HOME\}/}" ;;

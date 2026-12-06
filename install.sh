@@ -219,8 +219,11 @@ install_config_file "${DOTFILES_DIR}/config/git/ignore" "${XDG_CONFIG_HOME}/git/
 install_config_file "${DOTFILES_DIR}/config/starship/starship.toml" "${XDG_CONFIG_HOME}/starship.toml"
 
 # 4. Inject managed pointer blocks into shell rc files
+# shellcheck disable=SC2016
 upsert_managed_block "${HOME}/.bashrc" '[ -r "${DOTFILES_DIR}/shell/bashrc" ] && . "${DOTFILES_DIR}/shell/bashrc"'
+# shellcheck disable=SC2016
 upsert_managed_block "${HOME}/.bash_profile" '[ -r "${DOTFILES_DIR}/shell/bash_profile" ] && . "${DOTFILES_DIR}/shell/bash_profile"'
+# shellcheck disable=SC2016
 upsert_managed_block "${HOME}/.zshrc" '[ -r "${DOTFILES_DIR}/shell/zshrc" ] && . "${DOTFILES_DIR}/shell/zshrc"'
 
 # 5. Wire gitconfig include safely
@@ -231,7 +234,7 @@ if [ -n "$OVERLAY" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '[dry-run] %s/bin/dotfiles-overlay attach %s\n' "$DOTFILES_DIR" "$OVERLAY"
   else
-    DOTFILES_DIR="$DOTFILES_DIR" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" "${DOTFILES_DIR}/bin/dotfiles-overlay" attach "$OVERLAY"
+    env DOTFILES_DIR="$DOTFILES_DIR" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" "${DOTFILES_DIR}/bin/dotfiles-overlay" attach "$OVERLAY"
   fi
 fi
 

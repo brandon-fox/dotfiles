@@ -79,10 +79,12 @@ case "$cmd" in
     local_ps1="${cfg_dir}/local.ps1"
     tmp_ps1="${local_ps1}.tmp.$$"
     if [ -f "$local_ps1" ]; then
+      # shellcheck disable=SC2016
       grep -v '^\$env:DOTFILES_OVERLAY_DIR' "$local_ps1" > "$tmp_ps1" || true
     else
       : > "$tmp_ps1"
     fi
+    # shellcheck disable=SC2016
     printf '$env:DOTFILES_OVERLAY_DIR = "%s"\n' "$abs_target" >> "$tmp_ps1"
     mv "$tmp_ps1" "$local_ps1"
 

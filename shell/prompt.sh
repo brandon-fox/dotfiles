@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Prompt initialization: starship when available, zero-dependency fallback otherwise.
 
+# shellcheck disable=SC2317
 case "$-" in
   *i*) ;;
   *) return 0 2>/dev/null || exit 0 ;;
@@ -33,6 +34,7 @@ else
 
   if [ -n "${ZSH_VERSION:-}" ]; then
     setopt PROMPT_SUBST 2>/dev/null || true
+    # shellcheck disable=SC2034,SC2016
     PROMPT='$(_dotfiles_prompt_tag)%~$(_dotfiles_git_branch) %# '
   else
     PS1='$(_dotfiles_prompt_tag)\w$(_dotfiles_git_branch) \$ '
