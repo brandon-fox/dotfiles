@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DRY_RUN=0
+INSTALL_PATH="${HOME}/.local/bin/mise"
+MISE_INSTALL_URL="${MISE_INSTALL_URL:-https://mise.run}"
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help)
+      printf 'Usage: dotfiles-mise-bootstrap [--dry-run]\n'
+      exit 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if command -v mise >/dev/null 2>&1; then
+  printf 'mise already installed at %s\n' "$(command -v mise)"
+  exit 0
+fi
+
+if [ -x "$INSTALL_PATH" ]; then
+  printf 'mise already installed at %s\n' "$INSTALL_PATH"
+  exit 0
+fi
+
+curl_args=(-fsSL)
+if [ -n "${CURL_CA_BUNDLE:-${SSL_CERT_FILE:-}}" ]; then
+  ca_file="${CURL_CA_BUNDLE:-${SSL_CERT_FILE:-}}"
+  if [ -r "$ca_file" ]; then
+    curl_args+=(--cacert "$ca_file")
+  fi
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  printf '[dry-run] mkdir -p "%s"\n' "$(dirname "$INSTALL_PATH")"
+  printf '[dry-run] MISE_INSTALL_PATH="%s" curl %s "%s" | sh\n' "$INSTALL_PATH" "${curl_args[*]}" "$MISE_INSTALL_URL"
+  exit 0
+fi
+
+if ! command -v curl >/dev/null 2>&1; then
+  cat >&2 <<EOF
+curl is not installed; cannot bootstrap mise automatically.
+In locked-down environments, place the mise binary manually at:
+  ${INSTALL_PATH}
+EOF
+  exit 1
+fi
+
+mkdir -p "$(dirname "$INSTALL_PATH")"
+if ! MISE_INSTALL_PATH="$INSTALL_PATH" curl "${curl_args[@]}" "$MISE_INSTALL_URL" | sh; then
+  cat >&2 <<EOF
+Failed to download mise from ${MISE_INSTALL_URL}.
+If outbound downloads are blocked by a corporate proxy/firewall:
+  1. Set DOTFILES_CA_BUNDLE / HTTPS_PROXY / MISE_INSTALL_URL to an internal mirror, or
+  2. Place the pre-approved mise binary at ${INSTALL_PATH}.
+EOF
+  exit 1
+fi
+
+printf 'Installed mise to %s\n' "$INSTALL_PATH"

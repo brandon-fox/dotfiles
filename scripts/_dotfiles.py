@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,5 +38,7 @@ def repo_root() -> Path:
 
 
 def pre_commit(*args: str, check: bool = False) -> int:
-    """Run pre-commit. Its version is pinned in mise/config.toml, not here."""
-    return run("pre-commit", *args, check=check)
+    """Run pre-commit. Its version is pinned in config/mise/config.toml."""
+    if shutil.which("pre-commit"):
+        return run("pre-commit", *args, check=check)
+    return run("uvx", "pre-commit", *args, check=check)

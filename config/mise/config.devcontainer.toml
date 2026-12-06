@@ -1,0 +1,8 @@
+# Devcontainer profile tools (MISE_ENV=devcontainer).
+# Lightweight UX tools; avoid heavy language runtime rebuilds inside containers.
+
+[tools]
+ripgrep = "latest"
+fd = "latest"
+jq = "latest"
+starship = "latest"

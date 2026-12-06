@@ -1,0 +1,91 @@
+"""Static hygiene, line-ending, leak-guard, skills, and manifest tests."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import sys
+import tomllib
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import check_leaks  # noqa: E402
+import check_lf  # noqa: E402
+import check_skills  # noqa: E402
+
+
+def test_unix_scripts_have_lf_endings() -> None:
+    bad = check_lf.find_crlf_files(REPO_ROOT)
+    assert bad == [], f"Files with CRLF bytes: {bad}"
+
+
+def test_skills_frontmatter_valid() -> None:
+    errors = check_skills.validate_skills(REPO_ROOT / "skills")
+    assert errors == []
+
+
+def test_skills_validator_rejects_mismatch(tmp_path: pathlib.Path) -> None:
+    bad_skill = tmp_path / "skills" / "demo-skill"
+    bad_skill.mkdir(parents=True)
+    (bad_skill / "SKILL.md").write_text(
+        "---\nname: wrong-name\ndescription: demo\n---\n",
+        encoding="utf-8",
+    )
+    errors = check_skills.validate_skills(tmp_path / "skills")
+    assert len(errors) == 1
+    assert "wrong-name" in errors[0]
+
+
+def test_repo_has_no_leaks() -> None:
+    findings: list[str] = []
+    for path in check_leaks.iter_repo_files(REPO_ROOT):
+        findings.extend(check_leaks.scan_file(path, []))
+    assert findings == [], f"Unexpected leaks found: {findings}"
+
+
+def test_leak_scanner_catches_synthetic_leaks(tmp_path: pathlib.Path) -> None:
+    # Build synthetic strings dynamically so this test file stays clean.
+    win_leak = "C:" + "\\Users\\" + "alice\\work"
+    mac_leak = "/Users/" + "alice/src"
+    lin_leak = "/home/" + "alice/src"
+    email_leak = "alice.dev" + "@gmail.com"
+    key_leak = "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+
+    sample = tmp_path / "sample.txt"
+    sample.write_text(
+        "\n".join([win_leak, mac_leak, lin_leak, email_leak, key_leak, "corp-secret-codename"]),
+        encoding="utf-8",
+    )
+    denylist = tmp_path / "denylist.regex"
+    denylist.write_text("corp-secret-codename\n", encoding="utf-8")
+
+    extra = check_leaks.load_denylist(denylist)
+    findings = check_leaks.scan_file(sample, extra)
+    assert len(findings) == 6
+
+
+def test_configs_and_manifests_parse_cleanly() -> None:
+    for json_path in [
+        REPO_ROOT / ".antigravity-plugin" / "plugin.json",
+        REPO_ROOT / ".claude-plugin" / "plugin.json",
+        REPO_ROOT / "gemini-extension.json",
+    ]:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+        assert data["name"] == "dotfiles"
+
+    for toml_path in [
+        REPO_ROOT / "pyproject.toml",
+        *(REPO_ROOT / "config" / "mise").glob("*.toml"),
+        REPO_ROOT / "config" / "starship" / "starship.toml",
+    ]:
+        tomllib.loads(toml_path.read_text(encoding="utf-8"))
+
+
+def test_ci_actions_pinned_to_sha() -> None:
+    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    uses_lines = re.findall(r"uses:\s*([^\s#]+)", workflow)
+    assert uses_lines, "Expected uses: entries in ci.yml"
+    for ref in uses_lines:
+        assert re.match(r"^[^@]+@[0-9a-f]{40}$", ref), f"Unpinned action ref: {ref}"

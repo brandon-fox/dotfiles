@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles",
+  "description": "Portable developer setup skills: bootstrap, corporate TLS/proxy debugging, and public repo hygiene",
+  "version": "0.1.0",
+  "author": { "name": "brandon-fox" },
+  "repository": "https://github.com/brandon-fox/dotfiles",
+  "license": "MIT"
+}

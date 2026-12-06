@@ -1,0 +1,24 @@
+# Global gitignore for cross-platform developer setups
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor swaps & temp files
+*.swp
+*.swo
+*~
+.vscode/*.local
+
+# Python & testing caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+
+# Local secrets and machine-specific overrides
+.env.local
+*.local.toml
+*.local.sh
+*.local.ps1

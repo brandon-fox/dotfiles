@@ -1,0 +1,210 @@
+[CmdletBinding()]
+param(
+    [ValidateSet("personal", "work", "devcontainer")]
+    [string]$ProfileName = "",
+    [string]$Overlay = "",
+    [switch]$DryRun,
+    [switch]$Force,
+    [string]$HomeDir = "",
+    [string]$ProfilePath = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+$DotfilesDir = $PSScriptRoot
+if (-not $HomeDir) {
+    $HomeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+}
+if (-not $ProfilePath) {
+    $ProfilePath = $PROFILE.CurrentUserAllHosts
+    if (-not $ProfilePath) {
+        $ProfilePath = Join-Path $HomeDir "Documents\WindowsPowerShell\profile.ps1"
+    }
+}
+
+$XdgConfig = Join-Path $HomeDir ".config"
+$DotfilesCfgDir = Join-Path $XdgConfig "dotfiles"
+$MiseCfgDir = Join-Path $XdgConfig "mise"
+$GitCfgDir = Join-Path $XdgConfig "git"
+$LocalBinDir = Join-Path $HomeDir ".local\bin"
+
+function Invoke-EnsureDir {
+    param([string]$Path)
+    if ($DryRun) {
+        Write-Output "[dry-run] mkdir $Path"
+        return
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+    }
+}
+
+function Copy-ManagedFile {
+    param(
+        [string]$Source,
+        [string]$Destination
+    )
+    if ($DryRun) {
+        Write-Output "[dry-run] copy $Source -> $Destination"
+        return
+    }
+    Invoke-EnsureDir (Split-Path -Parent $Destination)
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+        $srcHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+        $dstHash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+        if ($srcHash -eq $dstHash) {
+            return
+        }
+        $bak = "$Destination.bak"
+        if (-not (Test-Path -LiteralPath $bak) -or $Force) {
+            Move-Item -LiteralPath $Destination -Destination $bak -Force
+        }
+    }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+}
+
+function Update-ManagedProfileBlock {
+    param(
+        [string]$TargetProfile,
+        [string]$DotfilesRoot
+    )
+    $beginMarker = "# >>> brandon-fox/dotfiles >>>"
+    $endMarker = "# <<< brandon-fox/dotfiles <<<"
+
+    if ($DryRun) {
+        Write-Output "[dry-run] update managed block in $TargetProfile"
+        return
+    }
+
+    Invoke-EnsureDir (Split-Path -Parent $TargetProfile)
+    $keptLines = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $TargetProfile -PathType Leaf) {
+        $inBlock = $false
+        foreach ($line in (Get-Content -LiteralPath $TargetProfile)) {
+            if ($line -eq $beginMarker) {
+                $inBlock = $true
+                continue
+            }
+            if ($line -eq $endMarker) {
+                $inBlock = $false
+                continue
+            }
+            if (-not $inBlock) {
+                $keptLines.Add($line)
+            }
+        }
+    }
+
+    while ($keptLines.Count -gt 0 -and $keptLines[$keptLines.Count - 1] -eq "") {
+        $keptLines.RemoveAt($keptLines.Count - 1)
+    }
+
+    $psEntrypoint = Join-Path $DotfilesRoot "powershell\profile.ps1"
+    if ($keptLines.Count -gt 0) {
+        $keptLines.Add("")
+    }
+    $keptLines.Add($beginMarker)
+    $keptLines.Add("`$env:DOTFILES_DIR = `"$DotfilesRoot`"")
+    $keptLines.Add("if (Test-Path -LiteralPath `"$psEntrypoint`") { . `"$psEntrypoint`" }")
+    $keptLines.Add($endMarker)
+
+    Set-Content -LiteralPath $TargetProfile -Value $keptLines -Encoding UTF8
+}
+
+function Update-GitConfigInclude {
+    param(
+        [string]$HomeRoot,
+        [string]$DotfilesRoot
+    )
+    $gitconfig = Join-Path $HomeRoot ".gitconfig"
+    $includePath = (($DotfilesRoot -replace "\\", "/") + "/config/git/config")
+
+    if ($DryRun) {
+        Write-Output "[dry-run] ensure [include] path = $includePath in $gitconfig"
+        return
+    }
+
+    if (Test-Path -LiteralPath $gitconfig -PathType Leaf) {
+        $raw = Get-Content -LiteralPath $gitconfig -Raw
+        if ($raw -and $raw.Contains($includePath)) {
+            return
+        }
+    }
+
+    $snippet = "`r`n[include]`r`n`tpath = $includePath`r`n"
+    $existing = ""
+    if (Test-Path -LiteralPath $gitconfig -PathType Leaf) {
+        $existing = [System.IO.File]::ReadAllText($gitconfig)
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($gitconfig, ($existing + $snippet), $utf8NoBom)
+}
+
+# 1. Create directories
+foreach ($d in @($DotfilesCfgDir, $MiseCfgDir, $GitCfgDir, $LocalBinDir)) {
+    Invoke-EnsureDir $d
+}
+
+# 2. Write profile
+$profileFile = Join-Path $DotfilesCfgDir "profile"
+if (-not $ProfileName -and -not (Test-Path -LiteralPath $profileFile)) {
+    $ProfileName = "personal"
+}
+if ($ProfileName) {
+    if ($DryRun) {
+        Write-Output "[dry-run] write profile '$ProfileName' -> $profileFile"
+    } else {
+        Set-Content -LiteralPath $profileFile -Value $ProfileName -Encoding ASCII
+    }
+}
+
+# 3. Copy managed config files (symlink-free on Windows)
+foreach ($cfg in (Get-ChildItem -Path (Join-Path $DotfilesDir "config\mise") -Filter "config*.toml")) {
+    Copy-ManagedFile -Source $cfg.FullName -Destination (Join-Path $MiseCfgDir $cfg.Name)
+}
+Copy-ManagedFile -Source (Join-Path $DotfilesDir "config\git\ignore") -Destination (Join-Path $GitCfgDir "ignore")
+Copy-ManagedFile -Source (Join-Path $DotfilesDir "config\starship\starship.toml") -Destination (Join-Path $XdgConfig "starship.toml")
+
+# 4. Update PowerShell profile managed block
+Update-ManagedProfileBlock -TargetProfile $ProfilePath -DotfilesRoot $DotfilesDir
+
+# 5. Wire gitconfig include
+Update-GitConfigInclude -HomeRoot $HomeDir -DotfilesRoot $DotfilesDir
+
+# 6. Attach private overlay if requested
+if ($Overlay) {
+    if (-not (Test-Path -LiteralPath $Overlay -PathType Container)) {
+        throw "Overlay directory does not exist: $Overlay"
+    }
+    $resolvedOverlay = (Resolve-Path -LiteralPath $Overlay).Path
+    $localPs1 = Join-Path $DotfilesCfgDir "local.ps1"
+    $localEnv = Join-Path $DotfilesCfgDir "local.env"
+    if ($DryRun) {
+        Write-Output "[dry-run] attach overlay $resolvedOverlay"
+    } else {
+        $psLines = @()
+        if (Test-Path -LiteralPath $localPs1 -PathType Leaf) {
+            $psLines = @(Get-Content -LiteralPath $localPs1 | Where-Object { $_ -notmatch '^\$env:DOTFILES_OVERLAY_DIR' })
+        }
+        $psLines += "`$env:DOTFILES_OVERLAY_DIR = `"$resolvedOverlay`""
+        Set-Content -LiteralPath $localPs1 -Value $psLines -Encoding UTF8
+
+        $unixOverlay = $resolvedOverlay -replace "\\", "/"
+        $envLines = @()
+        if (Test-Path -LiteralPath $localEnv -PathType Leaf) {
+            $envLines = @(Get-Content -LiteralPath $localEnv | Where-Object { $_ -notmatch '^export DOTFILES_OVERLAY_DIR=' })
+        }
+        $envLines += "export DOTFILES_OVERLAY_DIR=`"$unixOverlay`""
+        Set-Content -LiteralPath $localEnv -Value $envLines -Encoding ASCII
+
+        $overlayCfgCopyDir = Join-Path $DotfilesCfgDir "overlay"
+        $overlayGitCfg = Join-Path $resolvedOverlay "gitconfig"
+        if (Test-Path -LiteralPath $overlayGitCfg -PathType Leaf) {
+            Invoke-EnsureDir $overlayCfgCopyDir
+            Copy-Item -LiteralPath $overlayGitCfg -Destination (Join-Path $overlayCfgCopyDir "gitconfig") -Force
+        }
+    }
+}
+
+Write-Output "Dotfiles installed (Windows PowerShell) from $DotfilesDir"
+Write-Output "Reload your PowerShell profile or run: . `"$ProfilePath`""

@@ -23,7 +23,12 @@ from _dotfiles import (
 )
 
 MARKER = "# managed by dotfiles: mise run setup"
-HOOK = f"#!/bin/sh\n{MARKER}\nexec mise run pre-push\n"
+HOOK = (
+    "#!/bin/sh\n"
+    f"{MARKER}\n"
+    'export PATH="${HOME}/.local/bin:${PATH}"\n'
+    "exec mise run pre-push\n"
+)
 
 
 def main() -> int:

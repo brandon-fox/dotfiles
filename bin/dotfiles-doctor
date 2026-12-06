@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+JSON_OUT=0
+STRICT=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --json) JSON_OUT=1 ;;
+    --strict) STRICT=1 ;;
+    -h|--help)
+      printf 'Usage: dotfiles-doctor [--json] [--strict]\n'
+      exit 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="${DOTFILES_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+export DOTFILES_DIR
+
+if [ -r "${DOTFILES_DIR}/shell/env.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_DIR}/shell/env.sh"
+fi
+if [ -r "${DOTFILES_DIR}/shell/corp-tls.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_DIR}/shell/corp-tls.sh"
+fi
+
+errors=0
+warnings=0
+
+# Check managed paths
+dotfiles_dir_ok=true
+[ -d "${DOTFILES_DIR}/shell" ] || { dotfiles_dir_ok=false; errors=$((errors + 1)); }
+
+overlay_active=false
+if [ -n "${DOTFILES_OVERLAY_DIR:-}" ] && [ -d "${DOTFILES_OVERLAY_DIR}" ]; then
+  overlay_active=true
+fi
+
+ca_status="unset"
+if [ -n "${DOTFILES_CA_BUNDLE:-}" ]; then
+  if [ -r "${DOTFILES_CA_BUNDLE}" ]; then
+    ca_status="ok"
+  else
+    ca_status="missing"
+    errors=$((errors + 1))
+  fi
+fi
+
+proxy_active=false
+proxy_ok=true
+if [ -n "${HTTP_PROXY:-}${HTTPS_PROXY:-}${http_proxy:-}${https_proxy:-}" ]; then
+  proxy_active=true
+  _np=",${NO_PROXY:-${no_proxy:-}},"
+  case "$_np" in
+    *,localhost,*) ;;
+    *) proxy_ok=false; warnings=$((warnings + 1)) ;;
+  esac
+  case "$_np" in
+    *,127.0.0.1,*) ;;
+    *) proxy_ok=false; warnings=$((warnings + 1)) ;;
+  esac
+fi
+
+mise_path=""
+mise_version=""
+if command -v mise >/dev/null 2>&1; then
+  mise_path="$(command -v mise)"
+  mise_version="$("$mise_path" --version 2>/dev/null | head -n 1 || true)"
+elif [ -x "${HOME}/.local/bin/mise" ]; then
+  mise_path="${HOME}/.local/bin/mise"
+  mise_version="$("$mise_path" --version 2>/dev/null | head -n 1 || true)"
+else
+  warnings=$((warnings + 1))
+fi
+
+git_path=""
+git_version=""
+git_email=""
+if command -v git >/dev/null 2>&1; then
+  git_path="$(command -v git)"
+  git_version="$("$git_path" --version 2>/dev/null || true)"
+  git_email="$("$git_path" config user.email 2>/dev/null || true)"
+else
+  errors=$((errors + 1))
+fi
+
+python_path=""
+for _py_cand in python3 python; do
+  if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
+    python_path="$(command -v "$_py_cand")"
+    break
+  fi
+done
+unset _py_cand
+
+uv_path=""
+if command -v uv >/dev/null 2>&1; then
+  uv_path="$(command -v uv)"
+fi
+
+skills_ok=true
+if [ -n "$python_path" ] && [ -r "${DOTFILES_DIR}/scripts/check_skills.py" ]; then
+  if ! (cd "${DOTFILES_DIR}" && "$python_path" scripts/check_skills.py >/dev/null 2>&1); then
+    skills_ok=false
+    errors=$((errors + 1))
+  fi
+fi
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+if [ "$JSON_OUT" -eq 1 ]; then
+  printf '{\n'
+  printf '  "dotfiles_dir": "%s",\n' "$(json_escape "${DOTFILES_DIR}")"
+  printf '  "dotfiles_dir_ok": %s,\n' "$dotfiles_dir_ok"
+  printf '  "os": "%s",\n' "$(json_escape "${DOTFILES_OS:-unknown}")"
+  printf '  "profile": "%s",\n' "$(json_escape "${DOTFILES_PROFILE:-personal}")"
+  printf '  "mise_env": "%s",\n' "$(json_escape "${MISE_ENV:-}")"
+  printf '  "overlay_dir": "%s",\n' "$(json_escape "${DOTFILES_OVERLAY_DIR:-}")"
+  printf '  "overlay_active": %s,\n' "$overlay_active"
+  printf '  "ca_bundle": "%s",\n' "$(json_escape "${DOTFILES_CA_BUNDLE:-}")"
+  printf '  "ca_status": "%s",\n' "$ca_status"
+  printf '  "proxy_active": %s,\n' "$proxy_active"
+  printf '  "no_proxy_ok": %s,\n' "$proxy_ok"
+  printf '  "mise_path": "%s",\n' "$(json_escape "$mise_path")"
+  printf '  "mise_version": "%s",\n' "$(json_escape "$mise_version")"
+  printf '  "git_path": "%s",\n' "$(json_escape "$git_path")"
+  printf '  "git_version": "%s",\n' "$(json_escape "$git_version")"
+  printf '  "git_email": "%s",\n' "$(json_escape "$git_email")"
+  printf '  "python_path": "%s",\n' "$(json_escape "$python_path")"
+  printf '  "uv_path": "%s",\n' "$(json_escape "$uv_path")"
+  printf '  "skills_ok": %s,\n' "$skills_ok"
+  printf '  "warnings": %d,\n' "$warnings"
+  printf '  "errors": %d\n' "$errors"
+  printf '}\n'
+else
+  printf 'dotfiles-doctor summary\n'
+  printf '  DOTFILES_DIR     : %s (ok=%s)\n' "${DOTFILES_DIR}" "$dotfiles_dir_ok"
+  printf '  DOTFILES_OS      : %s\n' "${DOTFILES_OS:-unknown}"
+  printf '  DOTFILES_PROFILE : %s (MISE_ENV=%s)\n' "${DOTFILES_PROFILE:-personal}" "${MISE_ENV:-}"
+  printf '  Overlay          : %s (active=%s)\n' "${DOTFILES_OVERLAY_DIR:-<unset>}" "$overlay_active"
+  printf '  CA Bundle        : %s (%s)\n' "${DOTFILES_CA_BUNDLE:-<unset>}" "$ca_status"
+  printf '  Proxy            : active=%s, no_proxy_ok=%s\n' "$proxy_active" "$proxy_ok"
+  printf '  mise             : %s (%s)\n' "${mise_path:-<not installed>}" "${mise_version:-n/a}"
+  printf '  git              : %s (%s)\n' "${git_path:-<missing>}" "${git_email:-<no email>}"
+  printf '  python           : %s\n' "${python_path:-<not found>}"
+  printf '  uv               : %s\n' "${uv_path:-<not found>}"
+  printf '  skills_ok        : %s\n' "$skills_ok"
+  printf '  warnings=%d errors=%d\n' "$warnings" "$errors"
+fi
+
+if [ "$errors" -gt 0 ]; then
+  exit 1
+fi
+if [ "$STRICT" -eq 1 ] && [ "$warnings" -gt 0 ]; then
+  exit 1
+fi
+exit 0

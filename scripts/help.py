@@ -20,7 +20,9 @@ PATTERNS = {
         r"^alias\s+([\w.-]+)=(['\"])(.*?)\2\s*(?:#\s*(.*))?$"
     ),
     "powershell/aliases.ps1": re.compile(
-        r"^(?:function\s+([\w-]+)\s*\{(.*)\}|Set-Alias\s+(?:-Name\s+)?([\w-]+)\s+(?:-Value\s+)?(\S+))\s*(?:#\s*(.*))?$",
+        r"^(?:function\s+([\w-]+)\s*\{(.*)\}|"
+        r"Set-Alias\s+(?:-Name\s+)?([\w-]+)\s+(?:-Value\s+)?(\S+))"
+        r"\s*(?:#\s*(.*))?$",
         re.IGNORECASE,
     ),
 }
@@ -36,8 +38,8 @@ def aliases() -> list[tuple[str, str, str]]:
             m = rx.match(line.strip())
             if not m:
                 continue
-            groups = [g for g in m.groups()]
-            name = groups[0] or (groups[2] if len(groups) > 2 else None)
+            groups = list(m.groups())
+            name = groups[0] or (groups[2] if len(groups) > 2 else None) or ""
             desc = groups[-1] or "(undocumented: add a # comment)"
             rows.append((rel.split("/")[0], name, desc))
     return rows
@@ -45,7 +47,10 @@ def aliases() -> list[tuple[str, str, str]]:
 
 def main() -> int:
     print("Tasks (mise run <task>)\n")
-    subprocess.run(["mise", "tasks", "ls"], check=False)
+    try:
+        subprocess.run(["mise", "tasks", "ls"], check=False)
+    except FileNotFoundError:
+        print("  (mise not installed; run dotfiles-mise-bootstrap to install)")
     rows = aliases()
     print("\nAliases\n")
     if not rows:

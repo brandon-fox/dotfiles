@@ -1,0 +1,7 @@
+# Corporate / locked-down workstation profile tools (MISE_ENV=work).
+# Keep this minimal and user-space friendly. Extend via ~/.config/mise/mise.local.toml
+# or your private overlay without committing internal registries or tools here.
+
+[tools]
+python = "3.12"
+ruff = "latest"

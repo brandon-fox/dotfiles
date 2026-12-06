@@ -1,0 +1,4 @@
+# Private overlay mise overrides (copy or link to ~/.config/mise/mise.local.toml).
+
+# [env]
+# MY_CORP_VAR = "value"

@@ -1,0 +1,40 @@
+Feature: dotfiles mise tasks
+
+  @live
+  Scenario: setup installs hooks in a repo with a pre-commit config
+    Given a temporary repo with a .pre-commit-config.yaml
+    When I run setup_hooks with mocked pre-commit
+    Then pre-commit install is invoked for pre-commit and pre-push
+
+  @live
+  Scenario: setup adds a managed hook in a repo without a config
+    Given a temporary repo with no .pre-commit-config.yaml
+    When I run setup_hooks
+    Then .git/hooks/pre-push runs "mise run pre-push"
+    And a pre-push hook it did not write is left alone
+
+  @mocked
+  Scenario: pre-push leak guard blocks a local home path without printing it
+    Given an isolated file containing a synthetic local home path
+    When I run the offline leak scanner on that file
+    Then it exits non-zero naming the file and line
+    And the matched text is not printed
+
+  @live
+  Scenario: noreply authorship check blocks a personal author email
+    Given a temporary repo configured with a non-noreply author email
+    When I run the authorship check script
+    Then the authorship check exits non-zero
+
+  @mocked
+  Scenario: help flags undocumented aliases
+    Given an alias file with no trailing "# description" comment
+    When I inspect aliases via help.py
+    Then that alias is listed as undocumented
+
+  @mocked
+  Scenario: init-agent-rules keeps a customised file unless FORCE=1
+    Given a temporary repo whose AGENTS.md differs from the template
+    When I run init_agent_rules without FORCE
+    Then AGENTS.md is unchanged
+    And running init_agent_rules with FORCE=1 replaces it

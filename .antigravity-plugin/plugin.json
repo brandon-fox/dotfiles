@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles",
+  "displayName": "Cross-Platform Dotfiles Skills",
+  "version": "0.1.0",
+  "description": "Portable developer setup skills: bootstrap, corporate TLS/proxy debugging, and public repo hygiene",
+  "repository": "https://github.com/brandon-fox/dotfiles",
+  "license": "MIT"
+}
