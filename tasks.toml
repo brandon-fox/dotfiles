@@ -1,0 +1,23 @@
+# Global mise tasks, loaded by ~/.config/mise/config.toml (see README).
+# Each task runs in the directory you call it from and hands off to a script
+# in scripts/, so the same command works in PowerShell and in WSL.
+
+[setup]
+description = "Wire the pre-push gate into the current git repo (safe to re-run)"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/setup_hooks.py"'
+
+[pre-push]
+description = "Run the push checks: leak scan, noreply authorship, then Python gates if pyproject.toml exists"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/pre_push.py"'
+
+[help]
+description = "List every mise task and every dotfiles alias with its description"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/help.py"'
+
+[init-agent-rules]
+description = "Add the canonical AGENTS.md to the current repo (FORCE=1 replaces an existing one)"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/init_agent_rules.py"'

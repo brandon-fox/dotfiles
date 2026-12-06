@@ -1,0 +1,11 @@
+# Global mise config. Copy to ~/.config/mise/config.toml (Windows: %USERPROFILE%\.config\mise\config.toml).
+# Assumes this repo is cloned to ~/dotfiles; change both lines below if not.
+
+[vars]
+dotfiles = "{{ env.HOME | default(value=env.USERPROFILE) }}/dotfiles"
+
+[tools]
+uv = "0.13.13"
+
+[task_config]
+includes = ["~/dotfiles/tasks.toml"]
