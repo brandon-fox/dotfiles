@@ -7,8 +7,6 @@ if (-not $env:DOTFILES_DIR) {
 $dotfilesHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $xdgConfig = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $dotfilesHome ".config" }
 $xdgData = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $dotfilesHome ".local\share" }
-$env:XDG_CONFIG_HOME = $xdgConfig
-$env:XDG_DATA_HOME = $xdgData
 
 function Add-DotfilesPathPrepend {
     param([string]$Dir)

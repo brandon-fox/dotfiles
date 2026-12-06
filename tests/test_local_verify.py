@@ -124,8 +124,9 @@ def test_powershell_verify_and_mise_function_shadowing(tmp_path: pathlib.Path) -
     probe_cmd = (
         f". '{fake_profile}'; "
         "function mise { 'shadowed' }; "
-        "$status = Get-DotfilesStatus -AsJson; "
+        "$xdgWasSet = [bool]$env:XDG_CONFIG_HOME; "
         "$verify = Test-DotfilesSetup -AsJson -HomeDir $env:USERPROFILE; "
+        "Write-Output ('XDG_SET=' + $xdgWasSet); "
         "Write-Output '---VERIFY---'; "
         "Write-Output $verify"
     )
@@ -138,6 +139,7 @@ def test_powershell_verify_and_mise_function_shadowing(tmp_path: pathlib.Path) -
     )
     assert probe.returncode == 0, probe.stderr
     assert "starship::print" not in (probe.stdout + probe.stderr)
+    assert "XDG_SET=False" in probe.stdout
 
     verify_json = probe.stdout.split("---VERIFY---", 1)[1].strip()
     verify = json.loads(verify_json)
