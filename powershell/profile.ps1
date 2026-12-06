@@ -81,6 +81,9 @@ if (-not $miseCmd) {
     }
 }
 if ($miseCmd) {
+    if ($PSVersionTable.PSVersion.Major -lt 7 -and -not $env:MISE_PWSH_CHPWD_WARNING) {
+        $env:MISE_PWSH_CHPWD_WARNING = "0"
+    }
     try {
         $miseHook = (& $miseCmd.Source activate pwsh 2>$null) -join "`n"
         if ($miseHook) {
@@ -95,8 +98,8 @@ if ($miseCmd) {
 Add-DotfilesPathPrepend (Join-Path $env:DOTFILES_DIR "bin")
 Add-DotfilesPathPrepend (Join-Path $dotfilesHome ".local\bin")
 
-# Initialize starship prompt if installed
-if (Get-Command starship -ErrorAction SilentlyContinue) {
+# Initialize starship prompt if installed and terminal is not dumb
+if ($env:TERM -ne "dumb" -and (Get-Command starship -ErrorAction SilentlyContinue)) {
     try {
         $starshipInit = (& starship init powershell 2>$null) -join "`n"
         if ($starshipInit) {
