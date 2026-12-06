@@ -231,31 +231,3 @@ def test_zsh_syntax_and_source(tmp_path: pathlib.Path) -> None:
     )
     assert probe.returncode == 0, probe.stderr
     assert probe.stdout.strip().splitlines()[-1] == "personal"
-
-
-def test_zsh_syntax_and_source_when_available(tmp_path: pathlib.Path) -> None:
-    zsh_exe = shutil.which("zsh")
-    if not zsh_exe:
-        pytest.skip("zsh not installed on this platform")
-    check = subprocess.run(
-        [zsh_exe, "-n", str(REPO_ROOT / "shell" / "zshrc")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert check.returncode == 0, check.stderr
-
-    fake_home = tmp_path / "zsh_home"
-    fake_home.mkdir()
-    env = isolated_bash_env(fake_home)
-    env["DOTFILES_DIR"] = str(REPO_ROOT)
-    env["TERM"] = "dumb"
-    probe = subprocess.run(
-        [zsh_exe, "-c", 'source "$DOTFILES_DIR/shell/zshrc" && printf "%s\\n" "$DOTFILES_PROFILE"'],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert probe.returncode == 0, probe.stderr
-    assert probe.stdout.strip().splitlines()[-1] in {"personal", "devcontainer"}
