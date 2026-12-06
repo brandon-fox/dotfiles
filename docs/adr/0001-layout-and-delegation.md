@@ -18,8 +18,8 @@ means they drift.
   pinned repo-template hooks (through the repo's own config, or `try-repo` when
   a repo has none), and run the language checks a repo already uses.
 - Scripts are `uv run --script` Python with no dependencies, so the same file
-  runs in PowerShell and WSL. Tool versions are pinned in `scripts/_dotfiles.py`
-  and `mise/config.toml`.
+  runs in PowerShell and WSL. Global tool versions (uv, pre-commit) are pinned
+  only in `mise/config.toml`; per-repo linters use each repo's own versions.
 - Private terms for the leak scan live outside every repo.
 
 ## Consequences

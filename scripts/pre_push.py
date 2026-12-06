@@ -20,8 +20,6 @@ from _dotfiles import (
     GATE_HOOKS,
     REPO_TEMPLATE,
     REPO_TEMPLATE_REV,
-    RUFF,
-    ensure_pre_commit,
     output,
     pre_commit,
     repo_root,
@@ -36,7 +34,6 @@ def push_range() -> list[str]:
 
 
 def gate(root: Path) -> list[str]:
-    ensure_pre_commit()
     rng = push_range()
     failed = []
     config = root / ".pre-commit-config.yaml"
@@ -68,9 +65,8 @@ def python_checks(root: Path) -> list[str]:
         return []
     text = pyproject.read_text(encoding="utf-8")
     failed = []
-    if run("uvx", RUFF, "check", "."):
-        failed.append("ruff")
     optional = (
+        ("ruff", "ruff" in text, ("ruff", "check", ".")),
         ("mypy", "[tool.mypy]" in text or (root / "mypy.ini").is_file(), ("mypy", ".")),
         (
             "pytest",

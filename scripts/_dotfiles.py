@@ -14,9 +14,6 @@ REPO_TEMPLATE = "https://github.com/brandon-fox/repo-template"
 REPO_TEMPLATE_REV = "dcf0656620b19e1997b6fb906075cdc1aea02256"
 GATE_HOOKS = ("leak-scan", "noreply-author")
 
-PRE_COMMIT = "pre-commit==4.7.0"
-RUFF = "ruff@0.17.6"
-
 
 def run(*cmd: str, check: bool = False) -> int:
     print("+ " + " ".join(cmd), flush=True)
@@ -39,11 +36,6 @@ def repo_root() -> Path:
     return Path(top)
 
 
-def ensure_pre_commit() -> None:
-    """Install pre-commit as a uv tool, so installed git hooks keep a stable interpreter."""
-    run("uv", "tool", "install", "--quiet", PRE_COMMIT, check=True)
-
-
 def pre_commit(*args: str, check: bool = False) -> int:
-    """Run the pinned pre-commit without relying on the uv tool directory being on PATH."""
-    return run("uvx", "--from", PRE_COMMIT, "pre-commit", *args, check=check)
+    """Run pre-commit. Its version is pinned in mise/config.toml, not here."""
+    return run("pre-commit", *args, check=check)

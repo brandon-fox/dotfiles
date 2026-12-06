@@ -28,6 +28,12 @@ pinned by commit, so nothing is defined twice. See
    somewhere else.
 6. In each repo: `mise run setup`.
 
+## Versions
+
+Global tool versions (uv, pre-commit) live only in `mise/config.toml`.
+`pre-push` runs ruff, mypy, pytest and behave only when a repo declares them,
+so each repo's own pyproject and lockfile pick the version.
+
 ## Updating the pin
 
 `REPO_TEMPLATE_REV` in `scripts/_dotfiles.py` is the repo-template commit the

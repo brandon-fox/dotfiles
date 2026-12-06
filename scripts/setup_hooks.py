@@ -17,7 +17,6 @@ from pathlib import Path
 from _dotfiles import (
     REPO_TEMPLATE,
     REPO_TEMPLATE_REV,
-    ensure_pre_commit,
     output,
     pre_commit,
     repo_root,
@@ -32,7 +31,6 @@ def main() -> int:
     os.chdir(root)
     config = root / ".pre-commit-config.yaml"
     if config.is_file():
-        ensure_pre_commit()
         pre_commit(
             "install",
             "--hook-type",
