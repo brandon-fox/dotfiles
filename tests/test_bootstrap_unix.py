@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import shutil
 import subprocess
 
 import pytest
@@ -200,3 +201,33 @@ def test_mise_bootstrap_dry_run(tmp_path: pathlib.Path) -> None:
     res = _run_bash(f'"{repo_bash}/bin/dotfiles-mise-bootstrap" --dry-run', fake_home)
     assert res.returncode == 0, res.stderr
     assert "[dry-run]" in res.stdout or "mise already installed" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh not installed on host")
+def test_zsh_syntax_and_source(tmp_path: pathlib.Path) -> None:
+    zsh_exe = shutil.which("zsh")
+    assert zsh_exe is not None
+    syntax = subprocess.run(
+        [zsh_exe, "-n", str(REPO_ROOT / "shell" / "zshrc")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert syntax.returncode == 0, syntax.stderr
+
+    fake_home = tmp_path / "zsh_home"
+    fake_home.mkdir()
+    repo_bash = to_bash_path(REPO_ROOT, BASH_EXE)
+    inst = _run_bash(f'"{repo_bash}/install.sh" --profile personal --skip-mise --yes', fake_home)
+    assert inst.returncode == 0, inst.stderr
+
+    env = isolated_bash_env(fake_home, BASH_EXE)
+    probe = subprocess.run(
+        [zsh_exe, "-c", 'source "$HOME/.zshrc" && printf "%s\\n" "$DOTFILES_PROFILE"'],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.strip().splitlines()[-1] == "personal"

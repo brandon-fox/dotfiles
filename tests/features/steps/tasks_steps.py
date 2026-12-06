@@ -5,8 +5,10 @@ from __future__ import annotations
 import io
 import os
 import pathlib
+import re
 import subprocess
 import sys
+import tomllib
 
 from behave import given, then, when
 
@@ -16,6 +18,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 import help as help_script  # noqa: E402
 import init_agent_rules  # noqa: E402
+import pre_push  # noqa: E402
 import setup_hooks  # noqa: E402
 from conftest import find_bash, to_bash_path  # noqa: E402
 
@@ -258,3 +261,80 @@ def step_agents_force_replaced(context) -> None:
             os.environ["FORCE"] = orig_force
     assert rc == 0
     assert (context.repo / "AGENTS.md").read_text(encoding="utf-8") == "# canonical template\n"
+
+
+@when("I run pre_push with mocked pre-commit returning {code:d}")
+def step_run_pre_push_mocked(context, code: int) -> None:
+    calls: list[tuple[str, ...]] = []
+    orig_pc = pre_push.pre_commit
+    orig_root = pre_push.repo_root
+    orig_range = pre_push.push_range
+    orig_cwd = pathlib.Path.cwd()
+    try:
+
+        def _fake_pc(*args: str, check: bool = False) -> int:
+            calls.append(args)
+            return code
+
+        pre_push.pre_commit = _fake_pc
+        pre_push.repo_root = lambda: context.repo
+        pre_push.push_range = lambda: ["--all-files"]
+        os.chdir(context.repo)
+        context.pre_push_rc = pre_push.main()
+        context.pre_push_calls = calls
+    finally:
+        os.chdir(orig_cwd)
+        pre_push.pre_commit = orig_pc
+        pre_push.repo_root = orig_root
+        pre_push.push_range = orig_range
+
+
+@then("pre_push succeeds and invokes try-repo for leak-scan and noreply-author")
+def step_pre_push_try_repo_ok(context) -> None:
+    assert context.pre_push_rc == 0
+    assert any("try-repo" in c and "leak-scan" in c for c in context.pre_push_calls)
+    assert any("try-repo" in c and "noreply-author" in c for c in context.pre_push_calls)
+
+
+@then("pre_push exits non-zero")
+def step_pre_push_fails(context) -> None:
+    assert context.pre_push_rc != 0
+
+
+@when("I inspect tasks.toml")
+def step_inspect_tasks_toml(context) -> None:
+    context.tasks_data = tomllib.loads((REPO_ROOT / "tasks.toml").read_text(encoding="utf-8"))
+
+
+@then("all four global tasks have descriptions and existing scripts")
+def step_all_tasks_valid(context) -> None:
+    for name in ("setup", "pre-push", "help", "init-agent-rules"):
+        assert name in context.tasks_data, f"Missing task {name}"
+        task = context.tasks_data[name]
+        assert task.get("description", "").strip()
+        match = re.search(r"scripts/([A-Za-z0-9_]+\.py)", task.get("run", ""))
+        assert match and (REPO_ROOT / "scripts" / match.group(1)).is_file()
+
+
+@when("I run pre_push with a failing gate hook")
+def step_run_pre_push_failing(context) -> None:
+    orig_root = pre_push.repo_root
+    orig_pre_commit = pre_push.pre_commit
+    orig_range = pre_push.push_range
+    orig_cwd = pathlib.Path.cwd()
+    try:
+        pre_push.repo_root = lambda: context.repo
+        pre_push.push_range = lambda: ["--all-files"]
+        pre_push.pre_commit = lambda *a, **k: 1
+        os.chdir(context.repo)
+        context.pre_push_rc = pre_push.main()
+    finally:
+        os.chdir(orig_cwd)
+        pre_push.repo_root = orig_root
+        pre_push.pre_commit = orig_pre_commit
+        pre_push.push_range = orig_range
+
+
+@then("pre_push exits non-zero reporting the failed hook")
+def step_pre_push_failed(context) -> None:
+    assert context.pre_push_rc == 1
