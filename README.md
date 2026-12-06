@@ -56,11 +56,12 @@ dotfiles-doctor
 | Command | Purpose |
 | --- | --- |
 | `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, proxy `NO_PROXY`, `mise`, `git`, and skills |
+| `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, `mise` tasks, skills, and doctor |
 | `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
 | `dotfiles-skills <list\|check\|sync>` | Discover and sync public + configured extra agent skill directories |
 | `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
 | `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
-| `Get-DotfilesStatus` / `Invoke-PytestIsolated` | PowerShell status & Windows temp-isolated pytest helpers |
+| `Get-DotfilesStatus` / `Test-DotfilesSetup` (`dverify`) / `Invoke-PytestIsolated` | PowerShell status, local confirmation checklist, and temp-isolated pytest helpers |
 
 ## Repository Layout
 

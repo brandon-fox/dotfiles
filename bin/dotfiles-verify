@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+JSON_OUT=0
+STRICT=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --json) JSON_OUT=1 ;;
+    --strict) STRICT=1 ;;
+    -h|--help)
+      printf 'Usage: dotfiles-verify [--json] [--strict]\n'
+      exit 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="${DOTFILES_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+export DOTFILES_DIR
+
+if [ -r "${DOTFILES_DIR}/shell/env.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_DIR}/shell/env.sh"
+fi
+if [ -r "${DOTFILES_DIR}/shell/corp-tls.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_DIR}/shell/corp-tls.sh"
+fi
+
+XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+
+passed=0
+warnings=0
+failed=0
+json_items=""
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+record_check() {
+  name="$1"
+  status="$2"
+  detail="$3"
+  case "$status" in
+    pass) passed=$((passed + 1)) ;;
+    warn) warnings=$((warnings + 1)) ;;
+    fail) failed=$((failed + 1)) ;;
+  esac
+  if [ "$JSON_OUT" -eq 1 ]; then
+    item="$(printf '{"name":"%s","status":"%s","detail":"%s"}' \
+      "$(json_escape "$name")" "$(json_escape "$status")" "$(json_escape "$detail")")"
+    if [ -z "$json_items" ]; then
+      json_items="$item"
+    else
+      json_items="${json_items},${item}"
+    fi
+  else
+    printf '[%-4s] %-20s %s\n' "$(printf '%s' "$status" | tr '[:lower:]' '[:upper:]')" "$name" "$detail"
+  fi
+}
+
+# 1. DOTFILES_DIR
+if [ -d "${DOTFILES_DIR}/shell" ] && [ -d "${DOTFILES_DIR}/bin" ]; then
+  record_check "dotfiles_dir" "pass" "${DOTFILES_DIR}"
+else
+  record_check "dotfiles_dir" "fail" "DOTFILES_DIR missing shell/ or bin/"
+fi
+
+# 2. Managed ~/.bashrc pointer
+if [ -r "${HOME}/.bashrc" ] && grep -Fq "# >>> brandon-fox/dotfiles >>>" "${HOME}/.bashrc"; then
+  record_check "bashrc_hook" "pass" "${HOME}/.bashrc"
+else
+  record_check "bashrc_hook" "fail" "Managed block missing in ${HOME}/.bashrc"
+fi
+
+# 3. Managed mise config
+if [ -r "${XDG_CONFIG_HOME}/mise/config.toml" ]; then
+  record_check "mise_config" "pass" "${XDG_CONFIG_HOME}/mise/config.toml"
+else
+  record_check "mise_config" "fail" "Missing ${XDG_CONFIG_HOME}/mise/config.toml"
+fi
+
+# 4. Managed gitconfig include
+if [ -r "${HOME}/.gitconfig" ] && grep -Fq "config/git/config" "${HOME}/.gitconfig"; then
+  record_check "git_include" "pass" "${HOME}/.gitconfig"
+else
+  record_check "git_include" "fail" "Missing dotfiles include in ${HOME}/.gitconfig"
+fi
+
+# 5. dotfiles-doctor health
+if "${DOTFILES_DIR}/bin/dotfiles-doctor" --json >/dev/null 2>&1; then
+  record_check "dotfiles_doctor" "pass" "healthy (errors=0)"
+else
+  record_check "dotfiles_doctor" "fail" "dotfiles-doctor reported errors"
+fi
+
+# 6. Public skills frontmatter
+if "${DOTFILES_DIR}/bin/dotfiles-skills" check >/dev/null 2>&1; then
+  record_check "skills_check" "pass" "all skills valid"
+else
+  record_check "skills_check" "fail" "dotfiles-skills check failed"
+fi
+
+# 7. mise binary & global tasks (warn if mise not installed)
+mise_bin=""
+if command -v mise >/dev/null 2>&1; then
+  mise_bin="$(command -v mise)"
+elif [ -x "${HOME}/.local/bin/mise" ]; then
+  mise_bin="${HOME}/.local/bin/mise"
+fi
+
+if [ -n "$mise_bin" ]; then
+  tasks_out="$("$mise_bin" tasks ls 2>/dev/null || true)"
+  if grep -q 'pre-push' <<< "$tasks_out"; then
+    record_check "mise_tasks" "pass" "global tasks loaded via ${mise_bin}"
+  else
+    record_check "mise_tasks" "warn" "mise installed (${mise_bin}) but global tasks not visible"
+  fi
+else
+  record_check "mise_tasks" "warn" "mise not installed"
+fi
+
+ok=true
+if [ "$failed" -gt 0 ]; then
+  ok=false
+fi
+if [ "$STRICT" -eq 1 ] && [ "$warnings" -gt 0 ]; then
+  ok=false
+fi
+
+if [ "$JSON_OUT" -eq 1 ]; then
+  printf '{"ok":%s,"passed":%d,"warnings":%d,"failed":%d,"checks":[%s]}\n' \
+    "$ok" "$passed" "$warnings" "$failed" "$json_items"
+else
+  printf 'Summary: passed=%d warnings=%d failed=%d ok=%s\n' "$passed" "$warnings" "$failed" "$ok"
+fi
+
+if [ "$ok" = "true" ]; then
+  exit 0
+fi
+exit 1

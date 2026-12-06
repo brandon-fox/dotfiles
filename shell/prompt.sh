@@ -7,7 +7,7 @@ case "$-" in
   *) return 0 2>/dev/null || exit 0 ;;
 esac
 
-if command -v starship >/dev/null 2>&1; then
+if [ "${TERM:-}" != "dumb" ] && command -v starship >/dev/null 2>&1; then
   if [ -n "${ZSH_VERSION:-}" ]; then
     eval "$(starship init zsh)"
   else

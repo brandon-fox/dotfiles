@@ -46,7 +46,7 @@ def aliases() -> list[tuple[str, str, str]]:
 
 
 def main() -> int:
-    print("Tasks (mise run <task>)\n")
+    print("Tasks (mise run <task>)\n", flush=True)
     try:
         subprocess.run(["mise", "tasks", "ls"], check=False)
     except FileNotFoundError:

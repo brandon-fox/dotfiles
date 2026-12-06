@@ -97,6 +97,8 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     # Load generated profile in isolated child PowerShell session
     clean_env = {"USERPROFILE": str(fake_home), "HTTP_PROXY": "http://proxy.corp.example.com:8080"}
     clear_vars = (
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
         "DOTFILES_DIR",
         "DOTFILES_PROFILE",
         "DOTFILES_OVERLAY_DIR",
