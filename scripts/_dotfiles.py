@@ -11,7 +11,7 @@ DOTFILES = Path(__file__).resolve().parent.parent
 # The pre-push hooks live in repo-template, published through its
 # .pre-commit-hooks.yaml. One definition; this file only pins which commit.
 REPO_TEMPLATE = "https://github.com/brandon-fox/repo-template"
-REPO_TEMPLATE_REV = "28943f1582da92779a9adae844f4678be89bb55b"
+REPO_TEMPLATE_REV = "dcf0656620b19e1997b6fb906075cdc1aea02256"
 GATE_HOOKS = ("leak-scan", "noreply-author")
 
 PRE_COMMIT = "pre-commit==4.7.0"
