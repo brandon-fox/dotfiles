@@ -3,10 +3,10 @@
 # and machine-local overrides in ~/.config/mise/mise.local.toml.
 
 [vars]
-dotfiles = "{{ env.DOTFILES_DIR | default(value='~/dotfiles') }}"
+dotfiles = "{{ env.DOTFILES_DIR | default(value=env.HOME | default(value=env.USERPROFILE) ~ '/dotfiles') }}"
 
 [task_config]
-includes = ["{{ env.DOTFILES_DIR | default(value='~/dotfiles') }}/tasks.toml"]
+includes = ["{{ env.DOTFILES_DIR | default(value=env.HOME | default(value=env.USERPROFILE) ~ '/dotfiles') }}/tasks.toml"]
 
 [settings]
 experimental = false
@@ -16,6 +16,7 @@ status.show_tools = true
 
 [tools]
 uv = "0.13.13"
+"pipx:pre-commit" = "4.7.0"
 ripgrep = "latest"
 fd = "latest"
 jq = "latest"
