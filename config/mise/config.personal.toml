@@ -1,0 +1,6 @@
+# Personal workstation / laptop profile tools (MISE_ENV=personal).
+
+[tools]
+python = "3.12"
+node = "lts"
+shellcheck = "latest"

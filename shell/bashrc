@@ -1,0 +1,57 @@
+# shellcheck shell=bash
+# Managed interactive bash entrypoint.
+
+if [ -z "${DOTFILES_DIR:-}" ]; then
+  DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  export DOTFILES_DIR
+fi
+
+# Always initialize env, corporate TLS, and mise shims
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/env.sh"
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/corp-tls.sh"
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/mise.sh"
+
+# Re-ensure user/dotfiles bins stay on PATH even if mise hook-env restores __MISE_ORIG_PATH
+if command -v dotfiles_path_prepend >/dev/null 2>&1; then
+  dotfiles_path_prepend "${DOTFILES_DIR}/bin"
+  dotfiles_path_prepend "${HOME}/.local/bin"
+fi
+
+# Stop here for non-interactive shells
+case "$-" in
+  *i*) ;;
+  *) return 0 2>/dev/null || exit 0 ;;
+esac
+
+export HISTCONTROL="${HISTCONTROL:-ignoreboth}"
+export HISTSIZE="${HISTSIZE:-10000}"
+export HISTFILESIZE="${HISTFILESIZE:-20000}"
+shopt -s histappend checkwinsize 2>/dev/null || true
+
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/aliases.sh"
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/functions.sh"
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/prompt.sh"
+
+# Private overlay hooks (outside public repo)
+if [ -r "${DOTFILES_OVERLAY_DIR:-}/aliases.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_OVERLAY_DIR}/aliases.sh"
+fi
+if [ -r "${DOTFILES_OVERLAY_DIR:-}/bashrc" ]; then
+  # shellcheck source=/dev/null
+  . "${DOTFILES_OVERLAY_DIR}/bashrc"
+fi
+
+# Machine-local interactive overrides
+_dotfiles_local_sh="${XDG_CONFIG_HOME:-${HOME}/.config}/dotfiles/local.sh"
+if [ -r "$_dotfiles_local_sh" ]; then
+  # shellcheck source=/dev/null
+  . "$_dotfiles_local_sh"
+fi
+unset _dotfiles_local_sh

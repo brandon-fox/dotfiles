@@ -1,5 +1,13 @@
 default_install_hook_types: [pre-commit, pre-push]
 repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
+    hooks:
+      - id: check-json
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
   - repo: https://github.com/brandon-fox/repo-template
     rev: dcf0656620b19e1997b6fb906075cdc1aea02256  # bump with REPO_TEMPLATE_REV
     hooks:
@@ -9,3 +17,32 @@ repos:
     rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # v0.17.6
     hooks:
       - id: ruff-check
+  - repo: local
+    hooks:
+      - id: leak-guard
+        name: leak guard (offline paths, emails, keys)
+        language: python
+        entry: python scripts/check_leaks.py
+        pass_filenames: true
+      - id: actions-pinned-to-sha
+        name: GitHub Actions pinned to commit SHAs
+        language: pygrep
+        entry: 'uses:\s*["'']?[^\s"''#]+@(?![0-9a-f]{40}\b)'
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: noreply-authorship
+        name: git identity is the noreply address
+        language: script
+        entry: scripts/check_authors.sh
+        pass_filenames: false
+        always_run: true
+      - id: skill-frontmatter
+        name: skills/<name>/SKILL.md frontmatter
+        language: python
+        entry: python scripts/check_skills.py
+        pass_filenames: false
+        files: ^skills/
+      - id: unix-lf-check
+        name: Unix shell scripts use LF line endings
+        language: python
+        entry: python scripts/check_lf.py
+        pass_filenames: false

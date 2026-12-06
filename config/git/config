@@ -1,0 +1,37 @@
+# Portable, sanitized git defaults included from ~/.gitconfig.
+# Machine-specific identity and signing keys belong in ~/.gitconfig or ~/.config/git/config.local.
+
+[init]
+	defaultBranch = main
+
+[pull]
+	rebase = true
+
+[rebase]
+	autoStash = true
+
+[fetch]
+	prune = true
+
+[rerere]
+	enabled = true
+
+[diff]
+	algorithm = histogram
+	colorMoved = default
+
+[merge]
+	conflictStyle = zdiff3
+
+[gpg]
+	format = ssh
+
+[core]
+	excludesFile = ~/.config/git/ignore
+	autocrlf = input
+
+[include]
+	path = ~/.config/dotfiles/overlay/gitconfig
+
+[include]
+	path = ~/.config/git/config.local

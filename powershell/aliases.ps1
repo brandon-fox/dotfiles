@@ -1,4 +1,6 @@
-# PowerShell aliases. Dot-source from $PROFILE: . "$HOME\dotfiles\powershell\aliases.ps1"
-# Document every alias with a trailing comment; `mise run help` lists them.
+# PowerShell aliases. Dot-source from $PROFILE (handled automatically by powershell/profile.ps1).
+# Document every alias with a trailing `# description` comment; `mise run help` lists them.
+
 function mr { mise run @args } # run a mise task: mr <task>
-function mh { mise run help } # list mise tasks and these aliases
+function mh { mise run help } # list mise tasks and dotfiles aliases
+function ddoc { Get-DotfilesStatus @args } # show dotfiles environment status

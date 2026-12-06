@@ -1,0 +1,5 @@
+# Private overlay git configuration (included via ~/.config/dotfiles/overlay/gitconfig).
+
+# [user]
+# 	name = Your Name
+# 	email = user@corp.example.com

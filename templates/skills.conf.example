@@ -1,0 +1,5 @@
+# Copy to ~/.config/dotfiles/skills.conf or <overlay>/skills.conf
+# List one directory per line containing <skill-name>/SKILL.md folders.
+# Blank lines and comments (#) are ignored.
+
+# ${HOME}/src/private-agent-skills/skills

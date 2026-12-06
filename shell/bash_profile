@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+# Managed login shell entrypoint for bash.
+
+if [ -z "${DOTFILES_DIR:-}" ]; then
+  DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  export DOTFILES_DIR
+fi
+
+# shellcheck source=/dev/null
+. "${DOTFILES_DIR}/shell/env.sh"
+
+case "$-" in
+  *i*)
+    if [ -r "${DOTFILES_DIR}/shell/bashrc" ]; then
+      # shellcheck source=/dev/null
+      . "${DOTFILES_DIR}/shell/bashrc"
+    fi
+    ;;
+esac

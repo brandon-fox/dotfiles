@@ -1,40 +1,88 @@
 # dotfiles
 
-Personal mise tasks that run the same pre-push gate on every repo, plus a
-`help` task that lists tasks and documented aliases. The checks themselves
-live in [repo-template](https://github.com/brandon-fox/repo-template) and are
-pinned by commit, so nothing is defined twice. See
-[ADR 0001](docs/adr/0001-layout-and-delegation.md).
+Cross-platform developer environment for **Linux**, **macOS**, **WSL2**, **devcontainers**, **Git Bash**, and **Windows PowerShell** — combining zero-dependency bootstrapping, global `mise` tasks delegated to [repo-template](https://github.com/brandon-fox/repo-template), profile-aware toolchains, portable helper CLIs, agent skills, and strict public/corporate isolation.
 
-## Tasks
+## Features
+
+- **Zero-dependency bootstrap**: `install.sh` (POSIX/Bash) and `install.ps1` (PowerShell 5.1 / 7+) require no `sudo`, no local admin rights, and no Windows Developer Mode symlinks.
+- **Global `mise` tasks**: `setup`, `pre-push`, `help`, and `init-agent-rules` run across repos via `tasks.toml`, delegating `leak-scan`, `noreply-author`, and `AGENTS.md` to pinned commits in [repo-template](https://github.com/brandon-fox/repo-template).
+- **Profiles for every context**: `personal`, `work`, and `devcontainer` (`MISE_ENV` + shell behavior).
+- **Corporate lockdown ready**:
+  - Strictly user-space installs (`~/.local/bin`, `~/.config/`).
+  - Automatic corporate CA certificate bundle wiring (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_NATIVE_TLS`) and `NO_PROXY` localhost hygiene.
+  - Private overlay & local override architecture (`DOTFILES_OVERLAY_DIR`, `~/.config/dotfiles/local.*`, `LEAK_SCAN_TERMS`) so work identities, internal registries, private terms, and private skills never touch this public repo.
+- **Agent skills**: Sanitized public skills under `skills/` with multi-agent manifests (`.antigravity-plugin/`, `.claude-plugin/`, `gemini-extension.json`), plus `dotfiles-skills` to aggregate and sync optional private skill repositories.
+
+## Quickstart
+
+### Linux, macOS, WSL2, or Git Bash
+```bash
+git clone https://github.com/brandon-fox/dotfiles.git ~/.dotfiles
+cd ~/.dotfiles
+./install.sh --profile personal
+```
+
+### Windows PowerShell (No Admin / No Symlinks Required)
+```powershell
+git clone https://github.com/brandon-fox/dotfiles.git "$env:USERPROFILE\.dotfiles"
+cd "$env:USERPROFILE\.dotfiles"
+.\install.ps1 -ProfileName personal
+```
+
+### Devcontainers / Codespaces
+Configure VS Code / Dev Containers `dotfiles.repository` to `https://github.com/brandon-fox/dotfiles` and `dotfiles.installCommand` to `./install.sh --yes`. When `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` is detected, the `devcontainer` profile is selected automatically.
+
+### Corporate / Locked-Down Workstations
+```bash
+./install.sh --profile work --skip-mise
+dotfiles-overlay init ~/src/dotfiles-private-overlay
+# Add your corporate CA bundle to ~/src/dotfiles-private-overlay/certs/ca-bundle.pem
+# Optionally add private leak-scan terms to ~/src/dotfiles-private-overlay/leak-scan/terms.txt (or ~/.config/leak-scan/terms.txt)
+dotfiles-overlay attach ~/src/dotfiles-private-overlay
+dotfiles-doctor
+```
+
+## Global `mise` Tasks (`tasks.toml`)
 
 | Task | What it does |
-|---|---|
-| `mise run setup` | Installs the pre-commit and pre-push hooks in the current repo. |
-| `mise run pre-push` | Runs the leak scan and noreply check, then ruff, mypy, pytest and behave when the repo uses them. |
-| `mise run help` | Lists mise tasks and the aliases in `shell/` and `powershell/`. |
-| `mise run init-agent-rules` | Writes the pinned AGENTS.md template into the current repo. `FORCE=1` overwrites. |
+| --- | --- |
+| `mise run setup` (`mr setup`) | Installs pre-commit/pre-push hooks or a managed `pre-push` hook in the current repo |
+| `mise run pre-push` (`mr pre-push`) | Runs `repo-template` `leak-scan` & `noreply-author`, plus `ruff`, `mypy`, `pytest`, and `behave` when configured |
+| `mise run help` (`mh`) | Lists `mise` tasks and documents/flags aliases in `shell/aliases.sh` and `powershell/aliases.ps1` |
+| `mise run init-agent-rules` | Writes the pinned `AGENTS.md` template into the current repo (`FORCE=1` overwrites) |
 
-## Install (Windows PowerShell and WSL, once each)
+## Helper Commands (`bin/` & `powershell/`)
 
-1. Install [mise](https://mise.jdx.dev/getting-started.html).
-2. Clone this repo to `~/dotfiles`.
-3. Copy `mise/config.toml` to `~/.config/mise/config.toml` (merge if you already have one).
-4. Source the aliases: add `. ~/dotfiles/shell/aliases.sh` to `~/.bashrc`, or
-   `. ~/dotfiles/powershell/aliases.ps1` to your PowerShell `$PROFILE`.
-5. Create `~/.config/leak-scan/terms.txt` with one private term per line
-   (your local username, machine names, anything else that must never reach
-   public history). Keep it out of every repo. `LEAK_SCAN_TERMS` can point
-   somewhere else.
-6. In each repo: `mise run setup`.
+| Command | Purpose |
+| --- | --- |
+| `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, proxy `NO_PROXY`, `mise`, `git`, and skills |
+| `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
+| `dotfiles-skills <list\|check\|sync>` | Discover and sync public + configured extra agent skill directories |
+| `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
+| `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
+| `Get-DotfilesStatus` / `Invoke-PytestIsolated` | PowerShell status & Windows temp-isolated pytest helpers |
 
-## Versions
+## Repository Layout
 
-Global tool versions (uv, pre-commit) live only in `mise/config.toml`.
-`pre-push` runs ruff, mypy, pytest and behave only when a repo declares them,
-so each repo's own pyproject and lockfile pick the version.
+```text
+.
+├── install.sh / install.ps1   # Idempotent zero-dependency bootstrappers
+├── tasks.toml                 # Global mise tasks (setup, pre-push, help, init-agent-rules)
+├── profiles/                  # personal.env, work.env, devcontainer.env
+├── shell/                     # Modular bash & zsh startup (env, corp-tls, mise, aliases, functions, prompt)
+├── powershell/                # PowerShell 5.1 & 7+ parity scripts & aliases
+├── config/                    # Managed mise, git, and starship configs
+├── bin/                       # Portable helper CLIs
+├── templates/                 # Private overlay & local override skeletons
+├── skills/                    # Public agent skills (SKILL.md)
+├── scripts/                   # Mise task runners & CI/pre-commit quality/leak-guard scripts
+├── docs/                      # Architecture notes and ADRs
+└── tests/                     # pytest + behave BDD test suites
+```
 
-## Updating the pin
+## Documentation
 
-`REPO_TEMPLATE_REV` in `scripts/_dotfiles.py` is the repo-template commit the
-gate and AGENTS.md template come from. Bump it after repo-template changes.
+- [Architecture & Load Order](docs/architecture.md)
+- [ADR 0001: dotfiles delegates checks to repo-template](docs/adr/0001-layout-and-delegation.md)
+- [ADR 0002: Zero-Dependency Bootstrap and Private Overlays](docs/adr/0002-zero-dependency-bootstrap-and-overlays.md)
+- [ADR 0003: Corporate Lockdown and Public Repo Isolation](docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md)

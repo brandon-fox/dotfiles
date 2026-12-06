@@ -1,2 +1,16 @@
 __pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
 .venv/
+*.bak
+.DS_Store
+Thumbs.db
+local.*
+*.local
+*.local.toml
+*.local.sh
+*.local.ps1
+!templates/local.env.example
+!templates/overlay-skeleton/mise.local.toml

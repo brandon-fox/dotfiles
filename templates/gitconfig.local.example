@@ -1,0 +1,14 @@
+# Copy to ~/.config/git/config.local (never commit to a public repo).
+
+[user]
+	name = Your Name
+	email = 32090240+brandon-fox@users.noreply.github.com
+	# signingkey = ~/.ssh/id_ed25519_signing.pub
+
+# Enable SSH commit signing on workstations that have your signing key
+# [commit]
+# 	gpgsign = true
+
+# Optional corporate CA or internal mirror URL rewrites
+# [http]
+# 	sslCAInfo = ~/.config/dotfiles/certs/corp-ca-bundle.pem

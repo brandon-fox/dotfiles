@@ -1,0 +1,26 @@
+[project]
+name = "brandon-fox-dotfiles"
+version = "0.1.0"
+description = "Cross-platform developer dotfiles, mise profiles, helpers, and agent skills"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[dependency-groups]
+dev = [
+    "behave>=1.2.6",
+    "pytest>=8.0",
+    "ruff>=0.6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
