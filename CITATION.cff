@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "dotfiles"
+authors:
+  - family-names: Fox
+    given-names: Brandon
+    email: 32090240+brandon-fox@users.noreply.github.com
+repository-code: "https://github.com/brandon-fox/dotfiles"
+license: MIT
+version: 0.2.0
+date-released: "2026-12-10"
+abstract: "Cross-platform developer environment with profile-aware mise configs, global personal agent context, portable skills, corporate TLS overlays, and hermetic clean-room verification."

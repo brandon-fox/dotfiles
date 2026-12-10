@@ -1,0 +1,7 @@
+# Machine-Local Agent Context (copy to ~/.config/dotfiles/context.local.md)
+# Appended after base + profile + overlay context in ~/.config/agents/AGENTS.md.
+# Never commit machine-specific notes or corporate context to public repositories.
+
+## Local Machine Notes
+
+- Add machine-specific MCP servers, internal CLI paths, or local workflow notes here.

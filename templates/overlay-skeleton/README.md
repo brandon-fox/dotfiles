@@ -10,7 +10,10 @@ Store corporate or machine-sensitive customizations here (in a **private** repo 
 - `gitconfig` — Work email, internal git URL rewrites, corporate CA path
 - `mise.local.toml` — Internal tools or registries
 - `certs/ca-bundle.pem` — Optional corporate CA bundle (auto-detected by `corp-tls.sh` and `corp-tls.ps1`)
+- `context.md` — Private organization/machine agent context (merged into `~/.config/agents/AGENTS.md`)
+- `skills/` — Private agent skills (`<skill-name>/SKILL.md`), auto-discovered by `dotfiles-agents` and `dotfiles-skills`
 - `skills.conf` — Additional private skill directories to discover via `dotfiles-skills`
+- `leak-scan/terms.txt` — Confidential terms blocked from ever reaching public repositories
 
 ## Attach
 ```bash

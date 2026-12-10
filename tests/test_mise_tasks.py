@@ -159,7 +159,7 @@ def test_init_agent_rules_handles_network_error(
 
 def test_tasks_toml_defines_all_tasks_with_existing_scripts() -> None:
     data = tomllib.loads((REPO_ROOT / "tasks.toml").read_text(encoding="utf-8"))
-    expected = {"setup", "pre-push", "help", "init-agent-rules"}
+    expected = {"setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"}
     assert expected.issubset(set(data.keys()))
     for name in expected:
         task = data[name]
@@ -215,6 +215,10 @@ def test_live_mise_tasks_ls_when_mise_installed() -> None:
         return
     env = os.environ.copy()
     env["DOTFILES_DIR"] = str(REPO_ROOT)
+    env["MISE_GLOBAL_CONFIG_FILE"] = str(REPO_ROOT / "config" / "mise" / "config.toml")
+    env["MISE_TRUSTED_CONFIG_PATHS"] = os.pathsep.join(
+        (str(REPO_ROOT), str(REPO_ROOT / "config" / "mise"))
+    )
     proc = subprocess.run(
         [mise_exe, "tasks", "ls"],
         cwd=REPO_ROOT,
@@ -223,6 +227,6 @@ def test_live_mise_tasks_ls_when_mise_installed() -> None:
         text=True,
         check=False,
     )
-    if proc.returncode == 0 and proc.stdout.strip():
-        for name in ("setup", "pre-push", "help", "init-agent-rules"):
-            assert name in proc.stdout
+    assert proc.returncode == 0, proc.stderr
+    for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"):
+        assert name in proc.stdout

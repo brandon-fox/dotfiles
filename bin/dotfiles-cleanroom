@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="${DOTFILES_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+export DOTFILES_DIR
+
+py=""
+for _py_cand in python3 python; do
+  if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
+    py="$(command -v "$_py_cand")"
+    break
+  fi
+done
+unset _py_cand
+
+if [ -n "$py" ]; then
+  exec "$py" "${DOTFILES_DIR}/scripts/cleanroom.py" "$@"
+fi
+
+if command -v uv >/dev/null 2>&1; then
+  exec uv run --script "${DOTFILES_DIR}/scripts/cleanroom.py" "$@"
+fi
+
+printf 'python3, python, or uv is required for dotfiles-cleanroom\n' >&2
+exit 1

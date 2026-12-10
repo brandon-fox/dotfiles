@@ -1,0 +1,113 @@
+name: PR Gate
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  actor-gate:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Enforce personal-agent-only PR actor policy (no checkout)
+        env:
+          ALLOWED_ACTORS: ${{ vars.ALLOWED_AGENT_ACTORS || '' }}
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.0.1
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) return;
+
+            const actor = (pr.user && pr.user.login) || '';
+            const extra = (process.env.ALLOWED_ACTORS || '')
+              .split(',')
+              .map(s => s.trim())
+              .filter(Boolean);
+            const allowed = new Set(['brandon-fox', ...extra]);
+
+            if (allowed.has(actor)) {
+              core.info(`PR #${pr.number} author '${actor}' is allowlisted.`);
+              return;
+            }
+
+            const body = [
+              `Thank you for your interest in \`brandon-fox/dotfiles\`, @${actor}.`,
+              '',
+              'This repository is MIT-licensed open source — you are welcome to fork and customize it freely under the [MIT License](LICENSE).',
+              'However, direct pull requests to this upstream repository are accepted exclusively from `@brandon-fox` and authorized personal agents.',
+              '',
+              'Closing this pull request automatically per [CONTRIBUTING.md](CONTRIBUTING.md).'
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              body,
+            });
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              state: 'closed',
+            });
+            core.setFailed(`PR actor '${actor}' is not in the personal-agent allowlist.`);
+
+  provenance-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Verify PR commit authorship and conventional subjects
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.0.1
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) return;
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            const allowedAuthor = '32090240+brandon-fox@users.noreply.github.com';
+            const allowedCommitters = new Set([allowedAuthor, 'noreply@github.com']);
+            const conventionalRe = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .+/;
+
+            const errors = [];
+            for (const item of commits) {
+              const sha = item.sha.slice(0, 12);
+              const authorEmail = ((item.commit && item.commit.author && item.commit.author.email) || '').toLowerCase();
+              const committerEmail = ((item.commit && item.commit.committer && item.commit.committer.email) || '').toLowerCase();
+              const subject = ((item.commit && item.commit.message) || '').split('\n')[0].trim();
+              const verified = Boolean(item.commit && item.commit.verification && item.commit.verification.verified);
+
+              if (authorEmail !== allowedAuthor) {
+                errors.push(`${sha}: author email is not ${allowedAuthor}`);
+              }
+              if (!allowedCommitters.has(committerEmail)) {
+                errors.push(`${sha}: committer email is not noreply`);
+              }
+              if (!conventionalRe.test(subject)) {
+                errors.push(`${sha}: commit subject '${subject}' is not Conventional Commits format`);
+              }
+              core.info(`${sha}: author=${authorEmail} committer=${committerEmail} verified=${verified}`);
+            }
+
+            if (errors.length > 0) {
+              core.setFailed(`Provenance gate failed:\n${errors.join('\n')}`);
+            }

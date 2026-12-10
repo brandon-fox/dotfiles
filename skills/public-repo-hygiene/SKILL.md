@@ -1,32 +1,42 @@
 ---
 name: "public-repo-hygiene"
-description: "Scan staged diffs, tracked files, and git authorship for leaked local paths, usernames, personal emails, and secrets before pushing to a public repository."
+description: "Scan staged diffs, tracked files, skills, workflows, and git authorship for leaked paths, confidential terms, non-noreply emails, and secrets before pushing."
 ---
 
 # Public Repo Hygiene
 
-Use this skill before committing or pushing to any public repository.
+Use this skill before committing or pushing to any public repository (`brandon-fox/*`, `First-ADE/*`, `vindicta-platform/*`).
 
-## Scan Targets
-- Staged diff and all tracked files (`scripts/check_leaks.py` / `dotfiles-leak-check`)
-- Local `git config user.email` and repository commit history (`scripts/check_authors.sh`)
-- Workflow files under `.github/workflows/` (ensure third-party actions are pinned to 40-character commit SHAs)
+## Rules
+- Never bypass hooks with `--no-verify`.
+- Keep machine paths, private usernames, employer terms, and corporate domains out of tracked files and commit messages (store private terms in `~/.config/leak-scan/terms.txt` or `<overlay>/leak-scan/terms.txt`).
+- Never push directly from `DOTFILES_PROFILE=work` (or an attached corporate overlay) to personal public GitHub remotes; verify sanitized changes through `dotfiles-cleanroom` in a personal clean room.
 
 ## Steps
 
-1. **Run the leak scanner**:
+1. **Run the offline leak and clean-room audits**:
    ```bash
    dotfiles-leak-check
+   dotfiles-cleanroom audit
    ```
-   Optionally supply a local private denylist at `~/.config/dotfiles/leak-denylist.regex` containing machine names, usernames, or employer terms that must never enter public commits.
+   Optionally supply a local private regex denylist at `~/.config/dotfiles/leak-denylist.regex` and literal terms at `~/.config/leak-scan/terms.txt`.
 
-2. **Check git authorship**:
+2. **Check git authorship and First-ADE axioms**:
    ```bash
    sh scripts/check_authors.sh
+   python3 scripts/check_axioms.py
    ```
-   Verify `user.email` is a GitHub noreply address rather than a personal or corporate email.
+   Verify `git config user.email` and commit history use `32090240+brandon-fox@users.noreply.github.com` and every workflow action in `.github/workflows/` is pinned to a 40-character commit SHA.
 
-3. **Remediate before committing**:
+3. **Validate skills and line endings**:
+   ```bash
+   python3 scripts/check_skills.py --strict
+   python3 scripts/check_lf.py
+   ```
+
+4. **Remediate before committing**:
    - Replace hardcoded home paths with `$HOME`, `${XDG_CONFIG_HOME}`, or neutral placeholders (`<user>`, `<host>`).
-   - Move corporate registries, internal hosts, and work git emails into a private overlay (`dotfiles-overlay`) or `~/.config/dotfiles/local.*`.
-   - Re-run `dotfiles-leak-check` after edits until it exits `0`.
+   - Move corporate registries, internal hosts, and work context into a private overlay (`dotfiles-overlay`) or `~/.config/dotfiles/`.
+
+## Verification
+- Run `mise run pre-push` and confirm all hooks, axioms, strict skill checks, ruff, pytest, and behave suites pass with exit code `0`.

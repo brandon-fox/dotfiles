@@ -22,8 +22,11 @@ def test_unix_scripts_have_lf_endings() -> None:
 
 
 def test_skills_frontmatter_valid() -> None:
-    errors = check_skills.validate_skills(REPO_ROOT / "skills")
+    errors = check_skills.validate_skills(REPO_ROOT / "skills", strict=True)
     assert errors == []
+    skill_dirs = [p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir()]
+    assert len(skill_dirs) == 7
+    assert "grill-me" in skill_dirs
 
 
 def test_skills_validator_rejects_mismatch(tmp_path: pathlib.Path) -> None:
@@ -74,9 +77,12 @@ def test_configs_and_manifests_parse_cleanly() -> None:
     ]:
         data = json.loads(json_path.read_text(encoding="utf-8"))
         assert data["name"] == "dotfiles"
+    assert check_skills.validate_manifests(REPO_ROOT) == []
 
     for toml_path in [
         REPO_ROOT / "pyproject.toml",
+        REPO_ROOT / "tasks.toml",
+        REPO_ROOT / "mise.toml",
         *(REPO_ROOT / "config" / "mise").glob("*.toml"),
         REPO_ROOT / "config" / "starship" / "starship.toml",
     ]:
@@ -84,8 +90,13 @@ def test_configs_and_manifests_parse_cleanly() -> None:
 
 
 def test_ci_actions_pinned_to_sha() -> None:
-    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    uses_lines = re.findall(r"uses:\s*([^\s#]+)", workflow)
-    assert uses_lines, "Expected uses: entries in ci.yml"
-    for ref in uses_lines:
-        assert re.match(r"^[^@]+@[0-9a-f]{40}$", ref), f"Unpinned action ref: {ref}"
+    workflows = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+    assert workflows, "Expected workflow files"
+    for wf in workflows:
+        text = wf.read_text(encoding="utf-8")
+        uses_lines = re.findall(r"uses:\s*([^\s#]+)", text)
+        assert uses_lines, f"Expected uses: entries in {wf.name}"
+        for ref in uses_lines:
+            assert re.match(r"^[^@]+@[0-9a-f]{40}$", ref), (
+                f"Unpinned action ref in {wf.name}: {ref}"
+            )

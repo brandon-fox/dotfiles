@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -37,20 +36,13 @@ def find_powershell() -> str | None:
 
 def to_bash_path(path: pathlib.Path, bash_exe: str | None = None) -> str:
     """Convert a host path into a bash-compatible path."""
+    del bash_exe
     if sys.platform != "win32":
         return str(path)
-    if bash_exe:
-        proc = subprocess.run(
-            [bash_exe, "-c", f'cygpath -u "{path}"'],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    s = str(path).replace("\\", "/")
-    if len(s) >= 2 and s[1] == ":":
-        return f"/{s[0].lower()}{s[2:]}"
+    s = os.path.abspath(os.path.realpath(str(path))).replace("\\", "/")
+    if len(s) >= 2 and s[0].isalpha() and s[1] == ":":
+        rest = s[2:] if s[2:].startswith("/") else f"/{s[2:]}"
+        return f"/{s[0].lower()}{rest}"
     return s
 
 

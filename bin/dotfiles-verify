@@ -93,21 +93,44 @@ else
   record_check "git_include" "fail" "Missing dotfiles include in ${HOME}/.gitconfig"
 fi
 
-# 5. dotfiles-doctor health
+# 5. Canonical agent context
+if [ -r "${XDG_CONFIG_HOME}/agents/AGENTS.md" ]; then
+  record_check "agents_context" "pass" "${XDG_CONFIG_HOME}/agents/AGENTS.md"
+else
+  record_check "agents_context" "fail" "Missing ${XDG_CONFIG_HOME}/agents/AGENTS.md"
+fi
+
+# 6. Synced canonical agent skills
+synced_skills_count=0
+if [ -d "${XDG_CONFIG_HOME}/agents/skills" ]; then
+  for _sd in "${XDG_CONFIG_HOME}/agents/skills"/*; do
+    if [ -d "$_sd" ] && [ -f "${_sd}/SKILL.md" ]; then
+      synced_skills_count=$((synced_skills_count + 1))
+    fi
+  done
+  unset _sd
+fi
+if [ "$synced_skills_count" -ge 7 ]; then
+  record_check "agents_skills" "pass" "${synced_skills_count} skills synced"
+else
+  record_check "agents_skills" "fail" "Expected >=7 skills in ${XDG_CONFIG_HOME}/agents/skills (found ${synced_skills_count})"
+fi
+
+# 7. dotfiles-doctor health
 if "${DOTFILES_DIR}/bin/dotfiles-doctor" --json >/dev/null 2>&1; then
   record_check "dotfiles_doctor" "pass" "healthy (errors=0)"
 else
   record_check "dotfiles_doctor" "fail" "dotfiles-doctor reported errors"
 fi
 
-# 6. Public skills frontmatter
-if "${DOTFILES_DIR}/bin/dotfiles-skills" check >/dev/null 2>&1; then
-  record_check "skills_check" "pass" "all skills valid"
+# 8. Public skills strict validation
+if "${DOTFILES_DIR}/bin/dotfiles-skills" check --strict >/dev/null 2>&1; then
+  record_check "skills_check" "pass" "all skills strict-valid"
 else
-  record_check "skills_check" "fail" "dotfiles-skills check failed"
+  record_check "skills_check" "fail" "dotfiles-skills check --strict failed"
 fi
 
-# 7. mise binary & global tasks (warn if mise not installed)
+# 9. mise binary & global tasks (warn if mise not installed)
 mise_bin=""
 if command -v mise >/dev/null 2>&1; then
   mise_bin="$(command -v mise)"
@@ -116,7 +139,21 @@ elif [ -x "${HOME}/.local/bin/mise" ]; then
 fi
 
 if [ -n "$mise_bin" ]; then
-  tasks_out="$("$mise_bin" tasks ls 2>/dev/null || true)"
+  if [ -n "${MSYSTEM:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    _win_dotfiles="$(cygpath -w "${DOTFILES_DIR}")"
+    _win_mise_cfg="$(cygpath -w "${XDG_CONFIG_HOME}/mise")"
+    trusted="${_win_dotfiles};${_win_mise_cfg}"
+    if [ -n "${MISE_TRUSTED_CONFIG_PATHS:-}" ]; then
+      trusted="${MISE_TRUSTED_CONFIG_PATHS};${trusted}"
+    fi
+    unset _win_dotfiles _win_mise_cfg
+  else
+    trusted="${DOTFILES_DIR}:${XDG_CONFIG_HOME}/mise"
+    if [ -n "${MISE_TRUSTED_CONFIG_PATHS:-}" ]; then
+      trusted="${MISE_TRUSTED_CONFIG_PATHS}:${trusted}"
+    fi
+  fi
+  tasks_out="$(MISE_TRUSTED_CONFIG_PATHS="$trusted" "$mise_bin" tasks ls 2>/dev/null || true)"
   if grep -q 'pre-push' <<< "$tasks_out"; then
     record_check "mise_tasks" "pass" "global tasks loaded via ${mise_bin}"
   else
