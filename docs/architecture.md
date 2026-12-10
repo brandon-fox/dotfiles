@@ -57,4 +57,4 @@
 
 - [Feature Catalog & Support Matrix](features.md)
 - Guides: [Getting Started](guides/getting-started.md), [Corporate Lockdowns & Clean Rooms](guides/corporate-and-cleanroom.md), [Agents & Skills](guides/agents-and-skills.md)
-- ADRs: [0001](adr/0001-layout-and-delegation.md), [0002](adr/0002-zero-dependency-bootstrap-and-overlays.md), [0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md), [0004](adr/0004-global-agent-context-and-portable-skills.md), [0005](adr/0005-personal-agent-governance-and-clean-rooms.md), [0006](adr/0006-tool-selections-and-alternatives.md), [0007](adr/0007-minimalism-and-yagni-boundaries.md)
+- ADRs: [0001](adr/0001-layout-and-delegation.md), [0002](adr/0002-zero-dependency-bootstrap-and-overlays.md), [0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md), [0004](adr/0004-global-agent-context-and-portable-skills.md), [0005](adr/0005-personal-agent-governance-and-clean-rooms.md), [0006](adr/0006-tool-selections-and-alternatives.md), [0007](adr/0007-minimalism-and-yagni-boundaries.md), [0008](adr/0008-oss-scanners-and-ci-automations.md)

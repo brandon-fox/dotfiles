@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from typing import Any
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -522,7 +523,7 @@ def _run_axioms_and_hygiene_cleanroom(stage_dir: pathlib.Path) -> dict[str, obje
     }
 
 
-def run_process_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
+def run_process_cleanroom(repo_root: pathlib.Path) -> dict[str, Any]:
     base_tmp = pathlib.Path(tempfile.gettempdir()) / f"dotfiles-cleanroom-{uuid.uuid4().hex[:8]}"
     base_tmp.mkdir(parents=True, exist_ok=True)
     try:

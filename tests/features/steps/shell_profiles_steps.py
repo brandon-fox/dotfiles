@@ -160,7 +160,7 @@ def step_assert_minimal_mise(context) -> None:
         assert base_tools.isdisjoint(context.mise_tools[prof]), prof
 
 
-@then("features F1 through F8, all guides, and ADRs 0001 through 0007 resolve cleanly")
+@then("features F1 through F8, all guides, and ADRs 0001 through 0008 resolve cleanly")
 def step_assert_docs_complete(context) -> None:
     assert context.broken_doc_links == [], context.broken_doc_links
     features_text = (REPO_ROOT / "docs" / "features.md").read_text(encoding="utf-8")
@@ -168,5 +168,5 @@ def step_assert_docs_complete(context) -> None:
         assert f"**F{idx}" in features_text
     for guide in ("getting-started.md", "corporate-and-cleanroom.md", "agents-and-skills.md"):
         assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
-    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-7]-*.md"))
-    assert len(adrs) == 7
+    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-8]-*.md"))
+    assert len(adrs) == 8

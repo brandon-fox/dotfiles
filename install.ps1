@@ -230,7 +230,11 @@ if ($PSBoundParameters.ContainsKey("Agents")) {
 # 8. Trust dotfiles config in mise if available
 $miseBin = Resolve-MiseBinaryPath
 if ($miseBin -and -not $DryRun) {
-    try { & $miseBin trust $DotfilesDir 2>$null | Out-Null } catch {}
+    try {
+        & $miseBin trust $DotfilesDir 2>$null | Out-Null
+    } catch {
+        # Non-fatal if mise trust is unavailable during bootstrap
+    }
 }
 
 Write-Output "Dotfiles installed (Windows PowerShell) from $DotfilesDir"

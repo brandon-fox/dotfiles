@@ -30,4 +30,4 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   @mocked
   Scenario: Feature catalog, guides, and ADRs have valid relative links
     When I validate documentation structure and relative links
-    Then features F1 through F8, all guides, and ADRs 0001 through 0007 resolve cleanly
+    Then features F1 through F8, all guides, and ADRs 0001 through 0008 resolve cleanly

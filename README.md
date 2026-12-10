@@ -15,7 +15,7 @@ Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, *
 | **F5 Agent Context Sync** | Layered `AGENTS.md` in `~/.config/agents/` plus opt-in non-destructive wiring (`--agents claude,gemini,codex`) | [Agents & Skills](docs/guides/agents-and-skills.md) |
 | **F6 Portable 7-Skill Suite** | `grill-me`, `spec-first-adr`, `mise-cross-platform`, `clean-room-contribute`, `dotfiles-bootstrap`, `corp-tls-proxy-debug`, `public-repo-hygiene` | [skills/](skills) |
 | **F7 Clean Rooms & Push Guard** | Scrubbed process & `--network=none` container sandboxes, `audit` / `export-patch`, and `work` remote push blocks | [ADR 0005](docs/adr/0005-personal-agent-governance-and-clean-rooms.md) |
-| **F8 Verify & Governance** | `dotfiles-doctor`, `dotfiles-verify`, `Test-DotfilesSetup`, SHA-pinned CI matrix, SonarCloud, and actor/provenance PR gates | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| **F8 Verify & Governance** | `dotfiles-doctor`, `dotfiles-verify`, `Test-DotfilesSetup`, CodeQL, Gitleaks, `zizmor`, `actionlint`, Scorecard, `mypy`, `PSScriptAnalyzer`, Dependabot, and PR gates | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 **Minimal by Design (YAGNI)**: No bundled editors/IDEs, no window-manager or OS Registry tweaks, no shell plugin frameworks, and no in-repo secret blobs ([ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md)).
 
@@ -85,6 +85,7 @@ cd "$env:USERPROFILE\.dotfiles"
 - [ADR 0005: Personal-Agent Governance and Hermetic Clean Rooms](docs/adr/0005-personal-agent-governance-and-clean-rooms.md)
 - [ADR 0006: Tool Selections and Evaluated Alternatives](docs/adr/0006-tool-selections-and-alternatives.md)
 - [ADR 0007: Minimalism and YAGNI Boundaries](docs/adr/0007-minimalism-and-yagni-boundaries.md)
+- [ADR 0008: Free OSS Scanners and Value-Driven CI Automations](docs/adr/0008-oss-scanners-and-ci-automations.md)
 
 ## Contributing Policy
 

@@ -98,8 +98,13 @@ def step_run_setup_mocked(context) -> None:
     orig_pre_commit = setup_hooks.pre_commit
     orig_root = setup_hooks.repo_root
     orig_cwd = pathlib.Path.cwd()
+
+    def _fake_pre_commit(*args: str, **_kw: object) -> int:
+        calls.append(args)
+        return 0
+
     try:
-        setup_hooks.pre_commit = lambda *args, **kw: calls.append(args) or 0
+        setup_hooks.pre_commit = _fake_pre_commit
         setup_hooks.repo_root = lambda: context.repo
         os.chdir(context.repo)
         context.exit_code = setup_hooks.main()

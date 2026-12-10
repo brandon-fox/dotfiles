@@ -27,6 +27,9 @@ jobs:
           sudo apt-get install -y zsh
       - run: uv tool install --no-build pre-commit==4.7.0
       - run: pre-commit run --all-files --show-diff-on-failure
+      - run: uv sync --frozen --no-build
+      - run: uv run --frozen --no-build mypy .
+      - run: uv run --frozen --no-build zizmor --no-online-audits .
       - run: |
           shellcheck install.sh shell/env.sh shell/corp-tls.sh shell/mise.sh \
             shell/aliases.sh shell/functions.sh shell/prompt.sh \
@@ -34,6 +37,21 @@ jobs:
           zsh -n shell/zshrc
           python scripts/check_skills.py --strict
           python scripts/check_axioms.py
+
+  links:
+    permissions:
+      contents: read
+    uses: brandon-fox/.github/.github/workflows/links-check.yml@6ef3dadd882c27eaa04459b9644a56af6dcbc297  # main
+    with:
+      targets: 'README.md CONTRIBUTING.md SECURITY.md docs skills context'
+      extra-args: "--exclude '\\.example(/|$|:)'"
+
+  pr-size:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: brandon-fox/.github/.github/workflows/pr-size-guard.yml@6ef3dadd882c27eaa04459b9644a56af6dcbc297  # main
 
   test:
     strategy:
@@ -83,6 +101,22 @@ jobs:
           mise run help
           mise run sync-agents -- --dry-run
           mise run cleanroom -- test --mode process --json
+      - name: Run PSScriptAnalyzer static analysis
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          $settings = Join-Path $env:GITHUB_WORKSPACE "PSScriptAnalyzerSettings.psd1"
+          $findings = @(
+            Invoke-ScriptAnalyzer -Path (Join-Path $env:GITHUB_WORKSPACE "install.ps1") -Settings $settings
+            Invoke-ScriptAnalyzer -Path (Join-Path $env:GITHUB_WORKSPACE "powershell") -Recurse -Settings $settings
+          )
+          if ($findings.Count -gt 0) {
+            $findings | Format-Table -AutoSize | Out-String | Write-Error
+            exit 1
+          }
       - name: Verify Windows PowerShell and Git Bash parity
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -98,6 +132,24 @@ jobs:
           Write-Output $verifyJson
           $verify = $verifyJson | ConvertFrom-Json
           if (-not $verify.ok) { throw "Test-DotfilesSetup failed" }
+      - name: Verify Windows PowerShell 5.1 (powershell.exe) compatibility
+        if: matrix.os == 'windows-latest'
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "Expected Windows PowerShell 5.x, got $($PSVersionTable.PSVersion)"
+          }
+          $tmpHome = Join-Path $env:RUNNER_TEMP "dotfiles-ps51-ci"
+          $tmpProf = Join-Path $tmpHome "Documents\WindowsPowerShell\profile.ps1"
+          New-Item -ItemType Directory -Path (Split-Path -Parent $tmpProf) -Force | Out-Null
+          & "$env:GITHUB_WORKSPACE\install.ps1" -ProfileName personal -Agents 'claude,gemini,codex' -HomeDir $tmpHome -ProfilePath $tmpProf
+          $env:USERPROFILE = $tmpHome
+          $env:TERM = "dumb"
+          . $tmpProf
+          $verifyJson = Test-DotfilesSetup -AsJson -HomeDir $tmpHome
+          Write-Output $verifyJson
+          $verify = $verifyJson | ConvertFrom-Json
+          if (-not $verify.ok) { throw "PS 5.1 Test-DotfilesSetup failed" }
 
   cleanroom-container:
     runs-on: ubuntu-latest
