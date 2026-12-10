@@ -97,22 +97,21 @@ def _find_powershell() -> str | None:
     return shutil.which("pwsh") or shutil.which("powershell")
 
 
-def _to_bash_path(path: pathlib.Path, bash_exe: str | None) -> str:
+def _win_path_to_msys(raw: str) -> str:
+    s = raw.replace("\\", "/")
+    if len(s) >= 2 and s[0].isalpha() and s[1] == ":":
+        rest = s[2:]
+        if not rest.startswith("/"):
+            rest = f"/{rest}"
+        return f"/{s[0].lower()}{rest}"
+    return s
+
+
+def _to_bash_path(path: pathlib.Path, bash_exe: str | None = None) -> str:
+    del bash_exe
     if sys.platform != "win32":
         return str(path)
-    if bash_exe:
-        proc = subprocess.run(
-            [bash_exe, "-c", f'cygpath -u "{path}"'],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    s = str(path).replace("\\", "/")
-    if len(s) >= 2 and s[1] == ":":
-        return f"/{s[0].lower()}{s[2:]}"
-    return s
+    return _win_path_to_msys(os.path.abspath(os.path.realpath(str(path))))
 
 
 def scrubbed_env(home_dir: pathlib.Path, bash_exe: str | None = None) -> dict[str, str]:

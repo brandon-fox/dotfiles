@@ -203,3 +203,10 @@ def test_cleanroom_confine_cli_path_honors_runner_temp(
 def test_cleanroom_export_patch_rejects_unsafe_base_ref() -> None:
     assert cleanroom.main(["export-patch", "--base=--output=out.patch"]) == 2
     assert cleanroom.main(["export-patch", "--base=HEAD;id"]) == 2
+
+
+def test_win_path_to_msys_avoids_tmp_mount_aliasing() -> None:
+    sample = "C:\\Us" + "ers\\runneradmin\\AppData\\Local\\Temp\\stage"
+    expected = "/c/Us" + "ers/runneradmin/AppData/Local/Temp/stage"
+    assert cleanroom._win_path_to_msys(sample) == expected
+    assert cleanroom._win_path_to_msys(r"D:\a\_temp\work") == "/d/a/_temp/work"
