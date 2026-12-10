@@ -136,12 +136,14 @@ case "$cmd" in
     fi
     rows="$(
       if [ -n "$py" ] && [ -r "${DOTFILES_DIR}/scripts/sync_agents.py" ]; then
-        "$py" "${DOTFILES_DIR}/scripts/sync_agents.py" list
+        "$py" "${DOTFILES_DIR}/scripts/sync_agents.py" list | tr -d '\r'
       else
         discover_skills_posix
       fi
     )"
     while IFS=$'\t' read -r name src; do
+      src="${src%$'\r'}"
+      src="${src//\\//}"
       if [ -n "$name" ] && [ -d "$src" ]; then
         sync_dir_posix "$src" "${target}/${name}" "$dry_run"
       fi

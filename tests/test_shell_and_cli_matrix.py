@@ -291,3 +291,30 @@ def test_doctor_overlay_and_leak_check_error_modes(tmp_path: pathlib.Path) -> No
         ).returncode
         == 1
     )
+
+
+def test_dotfiles_skills_sync_handles_crlf_python_list_output(tmp_path: pathlib.Path) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    target = tmp_path / "synced_target"
+    repo_bash = to_bash_path(REPO_ROOT, BASH_EXE)
+
+    # Simulate Windows Python emitting CRLF (\r\n) on `sync_agents.py list`
+    shim = fake_bin / "python3"
+    shim.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "${1:-}" = "-c" ]; then exit 0; fi\n'
+        f'printf "grill-me\\t{repo_bash}/skills/grill-me\\r\\n"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+
+    res = _run_bash(
+        f'PATH="{to_bash_path(fake_bin, BASH_EXE)}:$PATH" '
+        f'"{repo_bash}/bin/dotfiles-skills" sync --target "{to_bash_path(target, BASH_EXE)}"',
+        fake_home,
+    )
+    assert res.returncode == 0, res.stderr
+    assert (target / "grill-me" / "SKILL.md").is_file()

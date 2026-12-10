@@ -443,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "list":
             skills = collect_skill_dirs(dotfiles_dir, xdg_config, overlay_dir, home_dir)
             for name, path in skills.items():
-                print(f"{name}\t{path}")
+                print(f"{name}\t{path.as_posix()}")
         elif args.command == "status":
             agents = resolve_agents(xdg_config, None, persist=False)
             report = status_report(
