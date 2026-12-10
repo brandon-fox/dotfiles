@@ -185,3 +185,85 @@ def test_install_sh_posix_fallback_without_python(tmp_path: pathlib.Path) -> Non
     assert (home_dir / ".config" / "agents" / "skills" / "grill-me" / "SKILL.md").is_file()
     assert (home_dir / ".claude" / "CLAUDE.md").is_file()
     assert (home_dir / ".gemini" / "config" / "skills.json").is_file()
+
+
+def test_skills_conf_copy_mode_dry_run_and_corrupt_json_recovery(
+    tmp_path: pathlib.Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    home_dir = tmp_path / "home"
+    xdg_cfg = home_dir / ".config"
+    dot_cfg = xdg_cfg / "dotfiles"
+    dot_cfg.mkdir(parents=True)
+
+    extra_a = tmp_path / "home" / "team-skills"
+    extra_b = tmp_path / "home" / "env-skills"
+    (extra_a / "alpha-skill").mkdir(parents=True)
+    (extra_b / "beta-skill").mkdir(parents=True)
+    (extra_a / "alpha-skill" / "SKILL.md").write_text(
+        '---\nname: "alpha-skill"\ndescription: "alpha"\n---\n', encoding="utf-8"
+    )
+    (extra_b / "beta-skill" / "SKILL.md").write_text(
+        '---\nname: "beta-skill"\ndescription: "beta"\n---\n', encoding="utf-8"
+    )
+    (dot_cfg / "skills.conf").write_text(
+        "# comment line\n\n~/team-skills\n${HOME}/env-skills\n$HOME/missing-dir\n",
+        encoding="utf-8",
+    )
+
+    # Seed corrupted JSON files to confirm resilient recovery
+    claude_skills = home_dir / ".claude" / "skills"
+    claude_skills.mkdir(parents=True)
+    (claude_skills / sync_agents.MANAGED_MARKER_FILE).write_text("{corrupt", encoding="utf-8")
+    gemini_cfg = home_dir / ".gemini" / "config" / "skills.json"
+    gemini_cfg.parent.mkdir(parents=True)
+    gemini_cfg.write_text("{not json", encoding="utf-8")
+
+    # Dry-run with corrupted markers must succeed without modifying targets
+    dry = sync_agents.sync_all(
+        dotfiles_dir=REPO_ROOT,
+        home_dir=home_dir,
+        xdg_config=xdg_cfg,
+        profile="personal",
+        overlay_dir=None,
+        agents=("claude", "gemini"),
+        force_copy=True,
+        dry_run=True,
+    )
+    assert dry["dry_run"] is True
+    assert "alpha-skill" in dry["skills"] and "beta-skill" in dry["skills"]
+    assert not (xdg_cfg / "agents" / "AGENTS.md").exists()
+
+    # Live --copy sync produces real directories (not symlinks) and repairs malformed JSON
+    monkeypatch.setenv("HOME", str(home_dir))
+    monkeypatch.setenv("USERPROFILE", str(home_dir))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_cfg))
+    monkeypatch.delenv("DOTFILES_OVERLAY_DIR", raising=False)
+    monkeypatch.delenv("DOTFILES_PROFILE", raising=False)
+
+    assert (
+        sync_agents.main(
+            ["sync", "--agents", "claude,gemini", "--copy", "--dotfiles-dir", str(REPO_ROOT)]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    canon_alpha = xdg_cfg / "agents" / "skills" / "alpha-skill"
+    assert canon_alpha.is_dir() and not canon_alpha.is_symlink()
+    g_data = json.loads(gemini_cfg.read_text(encoding="utf-8"))
+    assert any(e.get("path") == "~/.config/agents/skills" for e in g_data["entries"])
+
+    assert sync_agents.main(["status", "--json", "--dotfiles-dir", str(REPO_ROOT)]) == 0
+    status_out = json.loads(capsys.readouterr().out)
+    assert status_out["canonical_context_ok"] is True
+    assert status_out["configured_agents"] == ["claude", "gemini"]
+
+    assert sync_agents.main(["list", "--dotfiles-dir", str(REPO_ROOT)]) == 0
+    assert "alpha-skill" in capsys.readouterr().out
+
+    # Deselecting back to none empties persisted agents while leaving canonical context intact
+    assert sync_agents.main(["sync", "--agents", "none", "--dotfiles-dir", str(REPO_ROOT)]) == 0
+    assert (dot_cfg / "agents").read_text(encoding="utf-8") == ""
+    assert (xdg_cfg / "agents" / "AGENTS.md").is_file()

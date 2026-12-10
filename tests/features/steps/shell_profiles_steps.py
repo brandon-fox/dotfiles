@@ -1,0 +1,172 @@
+"""Behave steps for shell profiles, dry-run, opt-out harnesses, and doc/minimalism specs."""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import subprocess
+import sys
+import tomllib
+
+from behave import given, then, when
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "tests"))
+
+from conftest import find_bash, isolated_bash_env, to_bash_path  # noqa: E402
+
+LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+
+
+def _run_bash(context, cmd: str) -> subprocess.CompletedProcess[str]:
+    bash_exe = find_bash()
+    assert bash_exe is not None, "Bash executable is required for BDD steps"
+    env = isolated_bash_env(context.home_dir, bash_exe)
+    env.update(getattr(context, "extra_env", {}))
+    res = subprocess.run(
+        [bash_exe, "-c", cmd], env=env, capture_output=True, text=True, check=False
+    )
+    context.last_res = res
+    return res
+
+
+@given('a local.env overriding DOTFILES_PROFILE to "{profile}" with custom UV_NATIVE_TLS')
+def step_local_env_override(context, profile: str) -> None:
+    cfg = context.home_dir / ".config" / "dotfiles"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "local.env").write_text(
+        f'export DOTFILES_PROFILE="{profile}"\nexport UV_NATIVE_TLS="false"\n',
+        encoding="utf-8",
+    )
+
+
+@when("I load the shell environment twice")
+def step_load_env_twice(context) -> None:
+    bash_exe = find_bash()
+    repo_bash = to_bash_path(REPO_ROOT, bash_exe)
+    cmd = (
+        f'source "{repo_bash}/shell/env.sh"; '
+        f'source "{repo_bash}/shell/env.sh"; '
+        'printf "PROFILE=%s\\nNOSUDO=%s\\nUV=%s\\nPATH=%s\\n" '
+        '"$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" "${UV_NATIVE_TLS:-}" "$PATH"'
+    )
+    res = _run_bash(context, cmd)
+    assert res.returncode == 0, res.stderr
+
+
+@when('I install dotfiles with dry-run for profile "{profile}"')
+def step_install_dry_run(context, profile: str) -> None:
+    bash_exe = find_bash()
+    repo_bash = to_bash_path(REPO_ROOT, bash_exe)
+    res = _run_bash(context, f'"{repo_bash}/install.sh" --profile {profile} --dry-run --yes')
+    assert res.returncode == 0, res.stderr
+
+
+@when('I update opt-in agent harnesses to "{agents}"')
+def step_update_opt_in_harnesses(context, agents: str) -> None:
+    bash_exe = find_bash()
+    repo_bash = to_bash_path(REPO_ROOT, bash_exe)
+    res = _run_bash(
+        context,
+        f'DOTFILES_DIR="{repo_bash}" "{repo_bash}/bin/dotfiles-agents" sync --agents {agents}',
+    )
+    assert res.returncode == 0, res.stderr
+
+
+@when("I inspect base and profile mise configurations")
+def step_inspect_mise_configs(context) -> None:
+    mise_dir = REPO_ROOT / "config" / "mise"
+    context.mise_tools = {
+        p.name: set(tomllib.loads(p.read_text(encoding="utf-8")).get("tools", {}).keys())
+        for p in sorted(mise_dir.glob("config*.toml"))
+    }
+
+
+@when("I validate documentation structure and relative links")
+def step_validate_docs(context) -> None:
+    broken: list[str] = []
+    docs = [
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "docs" / "features.md",
+        REPO_ROOT / "docs" / "architecture.md",
+        *sorted((REPO_ROOT / "docs" / "guides").glob("*.md")),
+        *sorted((REPO_ROOT / "docs" / "adr").glob("*.md")),
+    ]
+    for doc in docs:
+        text = doc.read_text(encoding="utf-8")
+        in_fence = False
+        for line in text.splitlines():
+            if line.strip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            for raw_target in LINK_RE.findall(line):
+                target = raw_target.split("#", 1)[0].strip()
+                if not target or target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                if not (doc.parent / target).exists():
+                    broken.append(f"{doc.relative_to(REPO_ROOT)} -> {raw_target}")
+    context.broken_doc_links = broken
+
+
+@then('DOTFILES_PROFILE is "{profile}" with DOTFILES_NO_SUDO "{no_sudo}" and UV_NATIVE_TLS "{uv}"')
+def step_assert_profile_env(context, profile: str, no_sudo: str, uv: str) -> None:
+    out = context.last_res.stdout
+    assert f"PROFILE={profile}" in out, out
+    assert f"NOSUDO={no_sudo}" in out, out
+    assert f"UV={uv}" in out, out
+
+
+@then("DOTFILES_DIR bin appears only once on PATH")
+def step_assert_path_dedup(context) -> None:
+    bash_exe = find_bash()
+    repo_bin = f"{to_bash_path(REPO_ROOT, bash_exe)}/bin"
+    path_line = next(
+        line.split("=", 1)[1]
+        for line in context.last_res.stdout.splitlines()
+        if line.startswith("PATH=")
+    )
+    entries = [p for p in path_line.split(":") if p == repo_bin]
+    assert len(entries) == 1, path_line
+
+
+@then("dry-run output previews actions and home remains empty")
+def step_assert_dry_run_clean(context) -> None:
+    assert "[dry-run]" in context.last_res.stdout
+    assert list(context.home_dir.rglob("*")) == []
+
+
+@then("the persisted agents selection is empty")
+def step_assert_persisted_agents_empty(context) -> None:
+    agents_file = context.home_dir / ".config" / "dotfiles" / "agents"
+    assert agents_file.is_file()
+    assert agents_file.read_text(encoding="utf-8").strip() == ""
+
+
+@then('canonical context and all 7 skills remain intact under "{rel_dir}"')
+def step_assert_canonical_intact(context, rel_dir: str) -> None:
+    root = context.home_dir / rel_dir
+    assert (root / "AGENTS.md").is_file()
+    skills = [p for p in (root / "skills").iterdir() if p.is_dir() and (p / "SKILL.md").is_file()]
+    assert len(skills) == 7
+
+
+@then("config/mise/config.toml pins only uv and pre-commit without profile duplication")
+def step_assert_minimal_mise(context) -> None:
+    base_tools = context.mise_tools["config.toml"]
+    assert base_tools == {"uv", "pipx:pre-commit"}, base_tools
+    for prof in ("config.personal.toml", "config.work.toml", "config.devcontainer.toml"):
+        assert base_tools.isdisjoint(context.mise_tools[prof]), prof
+
+
+@then("features F1 through F8, all guides, and ADRs 0001 through 0007 resolve cleanly")
+def step_assert_docs_complete(context) -> None:
+    assert context.broken_doc_links == [], context.broken_doc_links
+    features_text = (REPO_ROOT / "docs" / "features.md").read_text(encoding="utf-8")
+    for idx in range(1, 9):
+        assert f"**F{idx}" in features_text
+    for guide in ("getting-started.md", "corporate-and-cleanroom.md", "agents-and-skills.md"):
+        assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
+    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-7]-*.md"))
+    assert len(adrs) == 7

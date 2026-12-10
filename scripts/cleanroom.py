@@ -26,6 +26,7 @@ import check_leaks  # noqa: E402
 import check_lf  # noqa: E402
 import check_skills  # noqa: E402
 import pre_push  # noqa: E402
+from _dotfiles import find_bash, find_powershell, to_bash_path, win_path_to_msys  # noqa: E402
 
 CORP_SENTINEL = "_".join(("CORP", "CONFIDENTIAL", "SENTINEL", "9F3A"))
 INTERNAL_DOMAIN_RE = re.compile(
@@ -76,42 +77,33 @@ SCRUB_EXACT = {
 }
 
 
-def _find_bash() -> str | None:
-    if sys.platform == "win32":
-        for candidate in (
-            r"C:\Program Files\Git\bin\bash.exe",
-            r"C:\Program Files\Git\usr\bin\bash.exe",
-        ):
-            if pathlib.Path(candidate).is_file():
-                return candidate
-        git_exe = shutil.which("git")
-        if git_exe:
-            git_bash = pathlib.Path(git_exe).resolve().parent.parent / "bin" / "bash.exe"
-            if git_bash.is_file():
-                return str(git_bash)
-        return None
-    return shutil.which("bash")
+_find_bash = find_bash
+_find_powershell = find_powershell
+_win_path_to_msys = win_path_to_msys
+_to_bash_path = to_bash_path
 
 
-def _find_powershell() -> str | None:
-    return shutil.which("pwsh") or shutil.which("powershell")
+def _run_cmd(
+    args: list[str],
+    *,
+    env: dict[str, str] | None = None,
+    cwd: pathlib.Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args,
+        env=env,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
-def _win_path_to_msys(raw: str) -> str:
-    s = raw.replace("\\", "/")
-    if len(s) >= 2 and s[0].isalpha() and s[1] == ":":
-        rest = s[2:]
-        if not rest.startswith("/"):
-            rest = f"/{rest}"
-        return f"/{s[0].lower()}{rest}"
-    return s
-
-
-def _to_bash_path(path: pathlib.Path, bash_exe: str | None = None) -> str:
-    del bash_exe
-    if sys.platform != "win32":
-        return str(path)
-    return _win_path_to_msys(os.path.abspath(os.path.realpath(str(path))))
+def _run_pwsh(pwsh_exe: str, command: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return _run_cmd(
+        [pwsh_exe, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+        env=env,
+    )
 
 
 def scrubbed_env(home_dir: pathlib.Path, bash_exe: str | None = None) -> dict[str, str]:
@@ -288,22 +280,12 @@ def _run_personal_cleanroom(stage_dir: pathlib.Path, work_root: pathlib.Path) ->
             f'"{stage_bash}/install.sh" --profile personal '
             "--agents claude,gemini,codex --skip-mise --yes"
         )
-        inst = subprocess.run(
-            [bash_exe, "-c", inst_cmd],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        inst = _run_cmd([bash_exe, "-c", inst_cmd], env=env)
         if inst.returncode != 0:
             errors.append(f"unix install.sh failed: {inst.stderr.strip()}")
         else:
-            verify = subprocess.run(
-                [bash_exe, "-c", 'source "$HOME/.bashrc" && dotfiles-verify --json'],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
+            verify = _run_cmd(
+                [bash_exe, "-c", 'source "$HOME/.bashrc" && dotfiles-verify --json'], env=env
             )
             if verify.returncode != 0:
                 errors.append(f"unix dotfiles-verify failed: {verify.stdout} {verify.stderr}")
@@ -331,12 +313,9 @@ def _run_personal_cleanroom(stage_dir: pathlib.Path, work_root: pathlib.Path) ->
                     (str(stage_dir), str(home_dir / ".config" / "mise"))
                 )
                 mise_bash = _to_bash_path(pathlib.Path(mise_exe), bash_exe)
-                tasks_res = subprocess.run(
+                tasks_res = _run_cmd(
                     [bash_exe, "-c", f'source "$HOME/.bashrc" && "{mise_bash}" tasks ls'],
                     env=mise_env,
-                    capture_output=True,
-                    text=True,
-                    check=False,
                 )
                 has_tasks = (
                     tasks_res.returncode == 0
@@ -357,39 +336,19 @@ def _run_personal_cleanroom(stage_dir: pathlib.Path, work_root: pathlib.Path) ->
         win_profile = win_home / "Documents" / "PowerShell" / "profile.ps1"
         win_profile.parent.mkdir(parents=True, exist_ok=True)
         env = scrubbed_env(win_home, bash_exe)
-        inst_ps = subprocess.run(
-            [
-                pwsh_exe,
-                "-NoLogo",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                f"& '{stage_dir / 'install.ps1'}' -ProfileName personal "
-                f"-Agents claude,gemini,codex -HomeDir '{win_home}' -ProfilePath '{win_profile}'",
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
+        inst_ps = _run_pwsh(
+            pwsh_exe,
+            f"& '{stage_dir / 'install.ps1'}' -ProfileName personal "
+            f"-Agents claude,gemini,codex -HomeDir '{win_home}' -ProfilePath '{win_profile}'",
+            env,
         )
         if inst_ps.returncode != 0:
             errors.append(f"install.ps1 failed: {inst_ps.stderr.strip()}")
         else:
-            probe_ps = subprocess.run(
-                [
-                    pwsh_exe,
-                    "-NoLogo",
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-Command",
-                    f". '{win_profile}'; Test-DotfilesSetup -AsJson -HomeDir '{win_home}'",
-                ],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
+            probe_ps = _run_pwsh(
+                pwsh_exe,
+                f". '{win_profile}'; Test-DotfilesSetup -AsJson -HomeDir '{win_home}'",
+                env,
             )
             if probe_ps.returncode != 0:
                 errors.append(f"Test-DotfilesSetup failed: {probe_ps.stderr.strip()}")
@@ -448,17 +407,11 @@ def _run_confidential_work_cleanroom(
             f'"{stage_bash}/install.sh" --profile work '
             f'--overlay "{overlay_bash}" --skip-mise --yes'
         )
-        inst = subprocess.run(
-            [bash_exe, "-c", work_cmd],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        inst = _run_cmd([bash_exe, "-c", work_cmd], env=env)
         if inst.returncode != 0:
             errors.append(f"work install.sh failed: {inst.stderr.strip()}")
         else:
-            probe = subprocess.run(
+            probe = _run_cmd(
                 [
                     bash_exe,
                     "-i",
@@ -468,9 +421,6 @@ def _run_confidential_work_cleanroom(
                     "dotfiles-doctor --json",
                 ],
                 env=env,
-                capture_output=True,
-                text=True,
-                check=False,
             )
             if probe.returncode != 0:
                 errors.append(f"work shell probe failed: {probe.stderr.strip()}")
@@ -506,21 +456,11 @@ def _run_confidential_work_cleanroom(
         win_profile.parent.mkdir(parents=True, exist_ok=True)
         env = scrubbed_env(win_home, bash_exe)
         env["HTTP_PROXY"] = "http://proxy.corp.example.com:8080"
-        inst_ps = subprocess.run(
-            [
-                pwsh_exe,
-                "-NoLogo",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                f"& '{stage_dir / 'install.ps1'}' -ProfileName work -Overlay '{overlay_dir}' "
-                f"-HomeDir '{win_home}' -ProfilePath '{win_profile}'",
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
+        inst_ps = _run_pwsh(
+            pwsh_exe,
+            f"& '{stage_dir / 'install.ps1'}' -ProfileName work -Overlay '{overlay_dir}' "
+            f"-HomeDir '{win_home}' -ProfilePath '{win_profile}'",
+            env,
         )
         if inst_ps.returncode != 0:
             errors.append(f"work install.ps1 failed: {inst_ps.stderr.strip()}")

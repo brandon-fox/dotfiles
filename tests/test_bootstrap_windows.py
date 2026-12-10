@@ -146,3 +146,35 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     assert status["agentsContextOk"] is True
     assert status["skillsCount"] >= 7
     assert "localhost" in status["noProxy"]
+
+
+def test_install_ps1_dry_run_and_pythonless_agent_sync_fallback(tmp_path: pathlib.Path) -> None:
+    dry_home = tmp_path / "dry_home"
+    dry_home.mkdir()
+    dry_profile = dry_home / "Documents" / "PowerShell" / "profile.ps1"
+    install_script = REPO_ROOT / "install.ps1"
+    dry = _run_ps(
+        f"& '{install_script}' -ProfileName personal -Agents claude "
+        f"-DryRun -HomeDir '{dry_home}' -ProfilePath '{dry_profile}'"
+    )
+    assert dry.returncode == 0, dry.stderr
+    assert "[dry-run]" in dry.stdout
+    assert list(dry_home.rglob("*")) == []
+
+    # Test native PowerShell fallback when Resolve-DotfilesPython finds no interpreter
+    pyless_home = tmp_path / "pyless_home"
+    pyless_home.mkdir()
+    helpers_ps1 = REPO_ROOT / "powershell" / "helpers.ps1"
+    cmd = (
+        f". '{helpers_ps1}'; "
+        "function Resolve-DotfilesPython { return $null }; "
+        "$res = Sync-DotfilesAgents "
+        f"-DotfilesDir '{REPO_ROOT}' -HomeDir '{pyless_home}' "
+        "-ProfileName work -Agents 'claude,gemini' -AgentsSpecified; "
+        "$res | ConvertTo-Json -Depth 4"
+    )
+    res = _run_ps(cmd, extra_env={"USERPROFILE": str(pyless_home)})
+    assert res.returncode == 0, res.stderr
+    assert (pyless_home / ".config" / "agents" / "AGENTS.md").is_file()
+    assert (pyless_home / ".claude" / "CLAUDE.md").is_file()
+    assert (pyless_home / ".gemini" / "config" / "skills.json").is_file()

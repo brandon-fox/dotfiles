@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import pathlib
 import subprocess
 import sys
@@ -210,3 +211,70 @@ def test_win_path_to_msys_avoids_tmp_mount_aliasing() -> None:
     expected = "/c/Us" + "ers/runneradmin/AppData/Local/Temp/stage"
     assert cleanroom._win_path_to_msys(sample) == expected
     assert cleanroom._win_path_to_msys(r"D:\a\_temp\work") == "/d/a/_temp/work"
+
+
+def test_cleanroom_audit_stdin_and_allow_cannot_bypass_confidential_terms(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    canary = "_".join(("CONFIDENTIAL", "TERM", "7712"))
+    terms = tmp_path / "terms.txt"
+    terms.write_text(f"{canary}\n", encoding="utf-8")
+
+    # '# leak-guard: allow' bypasses built-in home-path regex, NEVER confidential terms
+    home_allow = "+ p = " + "/home/" + "alice/src  # leak-guard: allow\n"
+    canary_allow = f"+ token = {canary}  # leak-guard: allow\n"
+    assert cleanroom.audit_text(home_allow, terms_path=terms) == []
+    canary_hits = cleanroom.audit_text(canary_allow, terms_path=terms)
+    assert len(canary_hits) == 1
+    assert canary not in canary_hits[0]
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(canary_allow))
+    rc = cleanroom.main(["audit", "-", "--terms", str(terms), "--json"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert canary not in out
+
+
+def test_confine_cli_path_blocks_nul_and_external_paths(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValueError, match="NUL"):
+        cleanroom._confine_cli_path("bad\x00path")
+
+    nested_tmp = tmp_path / "scoped_tmp"
+    nested_tmp.mkdir()
+    outside_file = tmp_path / "outside.diff"
+    outside_file.write_text("diff\n", encoding="utf-8")
+    monkeypatch.setattr(cleanroom.tempfile, "gettempdir", lambda: str(nested_tmp))
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    monkeypatch.delenv("PYTEST_DEBUG_TEMPROOT", raising=False)
+    assert cleanroom.main(["audit", str(outside_file)]) == 2
+
+
+def test_work_push_guard_detects_windows_local_ps1_overlay(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    xdg = tmp_path / "xdg"
+    (xdg / "dotfiles").mkdir(parents=True)
+    overlay = tmp_path / "corp_overlay"
+    overlay.mkdir()
+    (xdg / "dotfiles" / "local.ps1").write_text(
+        f'$env:DOTFILES_OVERLAY_DIR = "{overlay}"\n',
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.delenv("DOTFILES_OVERLAY_DIR", raising=False)
+    monkeypatch.delenv("DOTFILES_PROFILE", raising=False)
+    monkeypatch.delenv("DOTFILES_WORK_OVERLAY_ACTIVE", raising=False)
+
+    assert pre_push.has_active_overlay() is True
+    assert pre_push.work_push_guard(
+        tmp_path,
+        "https://github.com/brandon-fox/dotfiles.git",
+        profile="devcontainer",
+    ) == ["work-profile-public-push-guard"]

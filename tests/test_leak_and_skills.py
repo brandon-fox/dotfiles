@@ -100,3 +100,35 @@ def test_ci_actions_pinned_to_sha() -> None:
             assert re.match(r"^[^@]+@[0-9a-f]{40}$", ref), (
                 f"Unpinned action ref in {wf.name}: {ref}"
             )
+
+
+def test_strict_skill_and_manifest_drift_detection(tmp_path: pathlib.Path) -> None:
+    fake = tmp_path / "repo"
+    (fake / ".antigravity-plugin").mkdir(parents=True)
+    (fake / ".claude-plugin").mkdir(parents=True)
+    (fake / "skills" / "demo-skill").mkdir(parents=True)
+
+    (fake / ".antigravity-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "dotfiles", "version": "0.2.0", "description": "x"}),
+        encoding="utf-8",
+    )
+    (fake / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "dotfiles", "version": "0.1.0", "description": "x"}),
+        encoding="utf-8",
+    )
+    (fake / "gemini-extension.json").write_text(
+        json.dumps({"name": "dotfiles", "version": "0.2.0", "description": "x"}),
+        encoding="utf-8",
+    )
+    (fake / "skills" / "demo-skill" / "SKILL.md").write_text(
+        "---\nname: demo-skill\ndescription: short\n---\n\nSee [bad](missing.md).\n",
+        encoding="utf-8",
+    )
+
+    manifest_errs = check_skills.validate_manifests(fake)
+    assert any("versions do not match" in e for e in manifest_errs), manifest_errs
+
+    skill_errs = check_skills.validate_skills(fake / "skills", strict=True)
+    assert any("missing.md" in e for e in skill_errs), skill_errs
+    assert any("description too short" in e for e in skill_errs), skill_errs
+    assert any("missing '## Steps'" in e for e in skill_errs), skill_errs

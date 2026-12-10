@@ -24,8 +24,8 @@ Use this skill when adding or debugging `mise` configs (`config/mise/config*.tom
    If `DOTFILES_DIR` is not yet trusted in a fresh sandbox, run `mise trust "${DOTFILES_DIR}"` or pass `MISE_TRUSTED_CONFIG_PATHS`.
 
 2. **Configure profile-aware tools cleanly**:
-   - Shared tools (`uv`, `pre-commit`, `ruff`, `ripgrep`, `fd`, `jq`, `bat`, `fzf`, `starship`) belong in `config/mise/config.toml`.
-   - Heavy workstation runtimes go in `config/mise/config.personal.toml`; corporate minimal tools in `config.work.toml`; lightweight container UX tools in `config.devcontainer.toml`.
+   - Shared backbone tools (`uv`, `pipx:pre-commit`) belong in `config/mise/config.toml`.
+   - Personal workstation runtimes and interactive CLI tools go in `config/mise/config.personal.toml`; corporate minimal tools in `config.work.toml`; lightweight container UX tools in `config.devcontainer.toml`.
 
 3. **Author portable tasks**:
    - Global tasks in `tasks.toml` should set `dir = "{{cwd}}"` and resolve scripts via `{{vars.dotfiles}}/scripts/<name>.py`.

@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="${DOTFILES_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+export DOTFILES_DIR XDG_CONFIG_HOME
 
 usage() {
   cat <<'EOF'
@@ -14,35 +15,46 @@ Usage:
 EOF
 }
 
-expand_path() {
-  _p="$1"
-  # shellcheck disable=SC2088,SC2016
-  case "$_p" in
-    "~/"*) _p="${HOME}/${_p#~/}" ;;
-    '${HOME}/'*) _p="${HOME}/${_p#\$\{HOME\}/}" ;;
-    '$HOME/'*) _p="${HOME}/${_p#\$HOME/}" ;;
-  esac
-  printf '%s\n' "$_p"
+find_python() {
+  for _py_cand in python3 python; do
+    if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
+      command -v "$_py_cand"
+      return 0
+    fi
+  done
+  return 1
 }
 
-collect_roots() {
-  printf '%s\n' "${DOTFILES_DIR}/skills"
-  if [ -n "${DOTFILES_OVERLAY_DIR:-}" ] && [ -d "${DOTFILES_OVERLAY_DIR}/skills" ]; then
-    printf '%s\n' "${DOTFILES_OVERLAY_DIR}/skills"
-  fi
-  for conf in "${XDG_CONFIG_HOME}/dotfiles/skills.conf" "${DOTFILES_OVERLAY_DIR:-}/skills.conf"; do
-    [ -r "$conf" ] || continue
-    while IFS= read -r line || [ -n "$line" ]; do
-      line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-      case "$line" in
-        ''|'#'*) continue ;;
-      esac
-      expanded="$(expand_path "$line")"
-      if [ -d "$expanded" ]; then
-        printf '%s\n' "$expanded"
+discover_skills_posix() {
+  for root in "${DOTFILES_DIR}/skills" "${DOTFILES_OVERLAY_DIR:+${DOTFILES_OVERLAY_DIR}/skills}"; do
+    if [ -z "$root" ] || [ ! -d "$root" ]; then
+      continue
+    fi
+    for skill_dir in "${root}"/*; do
+      if [ -d "$skill_dir" ] && [ -f "${skill_dir}/SKILL.md" ]; then
+        printf '%s\t%s\n' "$(basename "$skill_dir")" "$skill_dir"
       fi
-    done < "$conf"
+    done
   done
+}
+
+sync_dir_posix() {
+  _src="$1"
+  _dest="$2"
+  _dry="$3"
+  if [ "$_dry" -eq 1 ]; then
+    printf '[dry-run] sync %s -> %s\n' "$_src" "$_dest"
+    return 0
+  fi
+  if [ -L "$_dest" ]; then
+    rm -f "$_dest"
+  elif [ -e "$_dest" ]; then
+    rm -rf "$_dest"
+  fi
+  if [ -n "${MSYSTEM:-}" ] || ! ln -s "$_src" "$_dest" 2>/dev/null; then
+    cp -R "$_src" "$_dest"
+  fi
+  printf 'Synced %s -> %s\n' "$(basename "$_src")" "$_dest"
 }
 
 cmd="${1:-list}"
@@ -50,15 +62,10 @@ shift || true
 
 case "$cmd" in
   list)
-    while IFS= read -r root; do
-      [ -d "$root" ] || continue
-      for skill_dir in "${root}"/*; do
-        [ -d "$skill_dir" ] || continue
-        if [ -f "${skill_dir}/SKILL.md" ]; then
-          printf '%s\t%s\n' "$(basename "$skill_dir")" "$skill_dir"
-        fi
-      done
-    done < <(collect_roots)
+    if py="$(find_python)"; then
+      exec "$py" "${DOTFILES_DIR}/scripts/sync_agents.py" list
+    fi
+    discover_skills_posix
     ;;
 
   check)
@@ -75,18 +82,8 @@ case "$cmd" in
           ;;
       esac
     done
-    py=""
-    for _py_cand in python3 python; do
-      if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
-        py="$(command -v "$_py_cand")"
-        break
-      fi
-    done
-    unset _py_cand
-    if [ -z "$py" ]; then
-      printf 'python is required for dotfiles-skills check\n' >&2
-      exit 1
-    fi
+    py="$(find_python || true)"
+    [ -n "$py" ] || { printf 'python is required for dotfiles-skills check\n' >&2; exit 1; }
     if [ -n "$strict_flag" ]; then
       (cd "${DOTFILES_DIR}" && "$py" scripts/check_skills.py --strict)
     else
@@ -95,8 +92,7 @@ case "$cmd" in
     ;;
 
   sync)
-    target="${XDG_CONFIG_HOME}/agents/skills"
-    custom_target=0
+    target=""
     agents_spec=""
     dry_run=0
     while [ "$#" -gt 0 ]; do
@@ -104,7 +100,6 @@ case "$cmd" in
         --target)
           target="${2:-}"
           [ -n "$target" ] || { printf 'Missing --target value\n' >&2; exit 2; }
-          custom_target=1
           shift 2
           ;;
         --agents)
@@ -123,7 +118,8 @@ case "$cmd" in
       esac
     done
 
-    if [ "$custom_target" -eq 0 ] && [ -x "${DOTFILES_DIR}/bin/dotfiles-agents" ]; then
+    py="$(find_python || true)"
+    if [ -z "$target" ] && [ -n "$py" ] && [ -r "${DOTFILES_DIR}/scripts/sync_agents.py" ]; then
       args=(sync)
       if [ -n "$agents_spec" ]; then
         args+=(--agents "$agents_spec")
@@ -131,37 +127,25 @@ case "$cmd" in
       if [ "$dry_run" -eq 1 ]; then
         args+=(--dry-run)
       fi
-      if "${DOTFILES_DIR}/bin/dotfiles-agents" "${args[@]}" 2>/dev/null; then
-        exit 0
-      fi
+      exec "$py" "${DOTFILES_DIR}/scripts/sync_agents.py" "${args[@]}"
     fi
 
+    target="${target:-${XDG_CONFIG_HOME}/agents/skills}"
     if [ "$dry_run" -eq 0 ]; then
       mkdir -p "$target"
     fi
-
-    while IFS= read -r root; do
-      [ -d "$root" ] || continue
-      for skill_dir in "${root}"/*; do
-        [ -d "$skill_dir" ] || continue
-        [ -f "${skill_dir}/SKILL.md" ] || continue
-        name="$(basename "$skill_dir")"
-        dest="${target}/${name}"
-        if [ "$dry_run" -eq 1 ]; then
-          printf '[dry-run] sync %s -> %s\n' "$skill_dir" "$dest"
-          continue
-        fi
-        if [ -L "$dest" ]; then
-          rm -f "$dest"
-        elif [ -e "$dest" ]; then
-          rm -rf "$dest"
-        fi
-        if [ -n "${MSYSTEM:-}" ] || ! ln -s "$skill_dir" "$dest" 2>/dev/null; then
-          cp -R "$skill_dir" "$dest"
-        fi
-        printf 'Synced %s -> %s\n' "$name" "$dest"
-      done
-    done < <(collect_roots)
+    rows="$(
+      if [ -n "$py" ] && [ -r "${DOTFILES_DIR}/scripts/sync_agents.py" ]; then
+        "$py" "${DOTFILES_DIR}/scripts/sync_agents.py" list
+      else
+        discover_skills_posix
+      fi
+    )"
+    while IFS=$'\t' read -r name src; do
+      if [ -n "$name" ] && [ -d "$src" ]; then
+        sync_dir_posix "$src" "${target}/${name}" "$dry_run"
+      fi
+    done <<< "$rows"
     ;;
 
   -h|--help)
