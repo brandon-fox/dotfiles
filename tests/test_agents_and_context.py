@@ -141,9 +141,13 @@ def test_context_layering_with_overlay_and_local_override(tmp_path: pathlib.Path
     assert composed.index("Overlay marker text.") < composed.index("Local machine note.")
 
 
-def test_rejects_unknown_agent_harness(tmp_path: pathlib.Path) -> None:
+def test_rejects_unknown_agent_harness(tmp_path: pathlib.Path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     with pytest.raises(ValueError, match="Unknown agent harness"):
         sync_agents.resolve_agents(tmp_path / ".config", "claude,unknown-tool")
+    assert sync_agents.main(["sync", "--agents", "claude,unknown-tool"]) == 2
 
 
 @pytest.mark.skipif(find_bash() is None, reason="No bash executable available")

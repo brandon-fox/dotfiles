@@ -637,10 +637,11 @@ def run_container_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
             }
 
         stage_dir = stage_clean_repo(repo_root, base_tmp / "stage")
-        for p in stage_dir.rglob("*"):
-            mode = 0o755 if p.is_dir() or os.access(p, os.X_OK) else 0o644
-            os.chmod(p, mode)
-        os.chmod(stage_dir, 0o755)
+        uid_gid = (
+            f"{os.getuid()}:{os.getgid()}"
+            if hasattr(os, "getuid") and hasattr(os, "getgid")
+            else "65534:65534"
+        )
 
         run_res = subprocess.run(
             [
@@ -652,7 +653,7 @@ def run_container_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
                 "--security-opt=no-new-privileges",
                 "--read-only",
                 "--user",
-                "65534:65534",
+                uid_gid,
                 "--tmpfs",
                 "/tmp:rw,exec,nosuid,nodev,mode=1777,size=256m",
                 "-v",
@@ -698,6 +699,22 @@ def run_container_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
         shutil.rmtree(base_tmp, ignore_errors=True)
 
 
+def _confine_cli_path(raw: str, *, allow_config_home: bool = False) -> pathlib.Path:
+    if "\x00" in raw:
+        raise ValueError("Invalid NUL byte in path")
+    cand = os.path.abspath(os.path.realpath(raw))
+    allowed = [
+        os.path.abspath(os.path.realpath(os.getcwd())),
+        os.path.abspath(os.path.realpath(tempfile.gettempdir())),
+        os.path.abspath(os.path.realpath(str(SCRIPT_DIR.parent))),
+    ]
+    if allow_config_home:
+        allowed.append(os.path.abspath(os.path.realpath(str(pathlib.Path.home() / ".config"))))
+    if not any(cand == base or cand.startswith(base + os.sep) for base in allowed):
+        raise ValueError(f"Path outside allowed workspace/temp boundaries: {raw}")
+    return pathlib.Path(cand)
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if not raw_argv or raw_argv[0].startswith("-"):
@@ -733,46 +750,57 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(raw_argv)
 
-    if args.command == "audit":
-        terms_p = pathlib.Path(args.terms) if args.terms else None
-        findings: list[str] = []
-        if args.paths == ["-"]:
-            findings = audit_text(sys.stdin.read(), source_name="stdin", terms_path=terms_p)
-        elif args.paths:
-            findings = audit_paths([pathlib.Path(p) for p in args.paths], terms_path=terms_p)
-        else:
-            repo_files = check_leaks.iter_repo_files(pathlib.Path.cwd())
-            findings = audit_paths(repo_files, terms_path=terms_p)
-        if args.json:
-            print(json.dumps({"ok": len(findings) == 0, "findings": findings}, indent=2))
-        elif findings:
-            print("\n".join(findings), file=sys.stderr)
-        return 0 if not findings else 1
+    try:
+        if args.command == "audit":
+            terms_p = (
+                _confine_cli_path(args.terms, allow_config_home=True) if args.terms else None
+            )
+            findings: list[str] = []
+            if args.paths == ["-"]:
+                findings = audit_text(sys.stdin.read(), source_name="stdin", terms_path=terms_p)
+            elif args.paths:
+                safe_paths = [_confine_cli_path(p) for p in args.paths]
+                findings = audit_paths(safe_paths, terms_path=terms_p)
+            else:
+                repo_files = check_leaks.iter_repo_files(pathlib.Path.cwd())
+                findings = audit_paths(repo_files, terms_path=terms_p)
+            if args.json:
+                print(json.dumps({"ok": len(findings) == 0, "findings": findings}, indent=2))
+            elif findings:
+                print("\n".join(findings), file=sys.stderr)
+            return 0 if not findings else 1
 
-    if args.command == "export-patch":
-        proc = subprocess.run(
-            ["git", "diff", "--binary", args.base],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode != 0:
-            print(proc.stderr, file=sys.stderr)
-            return proc.returncode
-        terms_p = pathlib.Path(args.terms) if args.terms else None
-        findings = audit_text(proc.stdout, source_name="diff", terms_path=terms_p)
-        if findings:
-            print("\n".join(findings), file=sys.stderr)
-            return 1
-        digest = hashlib.sha256(proc.stdout.encode("utf-8")).hexdigest()
-        if args.out:
-            out_path = pathlib.Path(args.out)
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_text(proc.stdout, encoding="utf-8", newline="\n")
-            print(f"Wrote clean patch ({len(proc.stdout)} bytes, sha256={digest}) -> {out_path}")
-        else:
-            sys.stdout.write(proc.stdout)
-        return 0
+        if args.command == "export-patch":
+            proc = subprocess.run(
+                ["git", "diff", "--binary", args.base],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode != 0:
+                print(proc.stderr, file=sys.stderr)
+                return proc.returncode
+            terms_p = (
+                _confine_cli_path(args.terms, allow_config_home=True) if args.terms else None
+            )
+            findings = audit_text(proc.stdout, source_name="diff", terms_path=terms_p)
+            if findings:
+                print("\n".join(findings), file=sys.stderr)
+                return 1
+            digest = hashlib.sha256(proc.stdout.encode("utf-8")).hexdigest()
+            if args.out:
+                out_path = _confine_cli_path(args.out)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(proc.stdout, encoding="utf-8", newline="\n")
+                print(
+                    f"Wrote clean patch ({len(proc.stdout)} bytes, sha256={digest}) -> {out_path}"
+                )
+            else:
+                sys.stdout.write(proc.stdout)
+            return 0
+    except ValueError as exc:
+        print(f"cleanroom path error: {exc}", file=sys.stderr)
+        return 2
 
     repo_root = pathlib.Path(os.environ.get("DOTFILES_DIR") or SCRIPT_DIR.parent).resolve()
     if args.mode == "process":

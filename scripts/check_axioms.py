@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import argparse
 import pathlib
 import re
 import sys
@@ -77,12 +76,9 @@ def validate_axioms(root: pathlib.Path = pathlib.Path(".")) -> list[str]:
     return errors
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate First-ADE axioms and repo governance.")
-    parser.add_argument("root", nargs="?", default=".", help="Repository root directory.")
-    args = parser.parse_args(argv)
-
-    errors = validate_axioms(pathlib.Path(args.root))
+def main() -> int:
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    errors = validate_axioms(repo_root)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

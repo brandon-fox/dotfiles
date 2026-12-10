@@ -28,11 +28,11 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     idx = 0
     while idx < len(lines):
         line = lines[idx]
-        kv = re.match(r"^(\w+):\s*(.*)$", line)
-        if not kv:
+        key, sep, rest = line.partition(":")
+        if not sep or not key or not key.isidentifier():
             idx += 1
             continue
-        key, raw_val = kv.group(1), kv.group(2).strip()
+        raw_val = rest.strip()
         if raw_val in (">-", ">", "|", "|-"):
             collected: list[str] = []
             idx += 1

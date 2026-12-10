@@ -52,18 +52,24 @@ jobs:
         with:
           install: false
           cache: false
-      - run: uv sync
-      - run: uv run ruff check scripts tests
-      - run: |
-          uv run python -c "import pathlib, sys, tempfile, uuid, pytest; extra = [f'--basetemp={pathlib.Path(tempfile.gettempdir()) / (\"pytest-\" + uuid.uuid4().hex[:8])}'] if sys.platform == 'win32' else []; raise SystemExit(pytest.main(['-v', *extra]))"
-      - run: uv run behave tests/features
+      - run: uv sync --frozen --no-build
+      - run: uv run --frozen --no-build ruff check scripts tests
+      - name: Run pytest suite
+        shell: bash
+        run: |
+          if [[ "${RUNNER_OS}" == "Windows" ]]; then
+            uv run --frozen --no-build pytest -v "--basetemp=${RUNNER_TEMP}/pytest-${GITHUB_RUN_ID}"
+          else
+            uv run --frozen --no-build pytest -v
+          fi
+      - run: uv run --frozen --no-build behave tests/features
       - name: Verify live mise global & repo tasks across shells
         shell: bash
         env:
-          DOTFILES_DIR: ${{ github.workspace }}
-          MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/config/mise/config.toml
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: |
+          export DOTFILES_DIR="${GITHUB_WORKSPACE//\\//}"
+          export MISE_GLOBAL_CONFIG_FILE="${DOTFILES_DIR}/config/mise/config.toml"
           mise trust "${GITHUB_WORKSPACE}" || true
           mise trust "${GITHUB_WORKSPACE}/config/mise/config.toml" || true
           tasks_out="$(mise tasks ls)"

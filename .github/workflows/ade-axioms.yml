@@ -18,4 +18,11 @@ permissions:
 
 jobs:
   axioms:
-    uses: brandon-fox/.github/.github/workflows/ade-axioms.yml@595a8111464a72b0d27e3e7391dcc713f002a73a # main
+    name: First-ADE axiom validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: First-ADE/.github/.github/actions/ade-axioms@e6ea1446fb1582560b5f7f2dd403d69f20c9c8b1  # main

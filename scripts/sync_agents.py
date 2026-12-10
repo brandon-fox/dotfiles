@@ -32,19 +32,9 @@ MANAGED_MARKER_FILE = ".dotfiles-managed.json"
 
 def _resolve_host_path(raw: str) -> Path:
     if sys.platform == "win32" and raw.startswith("/"):
-        cygpath = shutil.which("cygpath")
-        if cygpath:
-            import subprocess
-
-            proc = subprocess.run(
-                [cygpath, "-w", raw], capture_output=True, text=True, check=False
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                return Path(proc.stdout.strip())
-        m = re.match(r"^/([A-Za-z])(?:/(.*))?$", raw)
-        if m:
-            drive = m.group(1).upper()
-            rest = m.group(2) or ""
+        if len(raw) >= 2 and raw[1].isalpha() and (len(raw) == 2 or raw[2] == "/"):
+            drive = raw[1].upper()
+            rest = raw[3:] if len(raw) > 2 else ""
             return Path(f"{drive}:/{rest}")
     return Path(raw)
 
@@ -99,6 +89,17 @@ def resolve_profile(xdg_config: Path, explicit: str | None = None) -> str:
     return candidate
 
 
+def _parse_overlay_assignment(line: str, prefix: str) -> str | None:
+    stripped = line.strip()
+    if not stripped.startswith(prefix) or "=" not in stripped:
+        return None
+    lhs, rhs = stripped.split("=", 1)
+    if lhs.strip() != prefix:
+        return None
+    val = rhs.strip().strip("\"'")
+    return val or None
+
+
 def resolve_overlay_dir(xdg_config: Path, explicit: str | None = None) -> Path | None:
     if explicit:
         p = _resolve_host_path(explicit)
@@ -112,20 +113,20 @@ def resolve_overlay_dir(xdg_config: Path, explicit: str | None = None) -> Path |
     local_env = xdg_config / "dotfiles" / "local.env"
     if local_env.is_file():
         for line in local_env.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = re.match(r'^export\s+DOTFILES_OVERLAY_DIR=["\']?(.*?)["\']?\s*$', line.strip())
-            if m and m.group(1):
-                p = _resolve_host_path(m.group(1))
-                if p.is_dir():
-                    return p
+            stripped = line.strip()
+            if stripped.startswith("export "):
+                val = _parse_overlay_assignment(stripped[7:], "DOTFILES_OVERLAY_DIR")
+                if val:
+                    p = _resolve_host_path(val)
+                    if p.is_dir():
+                        return p
 
     local_ps1 = xdg_config / "dotfiles" / "local.ps1"
     if local_ps1.is_file():
         for line in local_ps1.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = re.match(
-                r'^\$env:DOTFILES_OVERLAY_DIR\s*=\s*["\']?(.*?)["\']?\s*$', line.strip()
-            )
-            if m and m.group(1):
-                p = _resolve_host_path(m.group(1))
+            val = _parse_overlay_assignment(line, "$env:DOTFILES_OVERLAY_DIR")
+            if val:
+                p = _resolve_host_path(val)
                 if p.is_dir():
                     return p
 
@@ -542,65 +543,70 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(raw_argv)
 
-    home_dir = resolve_home()
-    xdg_config = resolve_xdg_config(home_dir)
-    dotfiles_dir = resolve_dotfiles_dir(args.dotfiles_dir)
-    profile = resolve_profile(xdg_config, args.profile)
-    overlay_dir = resolve_overlay_dir(xdg_config, args.overlay)
+    try:
+        home_dir = resolve_home()
+        xdg_config = resolve_xdg_config(home_dir)
+        dotfiles_dir = resolve_dotfiles_dir(args.dotfiles_dir)
+        profile = resolve_profile(xdg_config, args.profile)
+        overlay_dir = resolve_overlay_dir(xdg_config, args.overlay)
 
-    if args.command == "list":
-        skills = collect_skill_dirs(dotfiles_dir, xdg_config, overlay_dir, home_dir)
-        for name, path in skills.items():
-            print(f"{name}\t{path}")
-        return 0
-
-    if args.command == "status":
-        agents = resolve_agents(xdg_config, None, persist=False)
-        report = status_report(
-            dotfiles_dir=dotfiles_dir,
-            home_dir=home_dir,
-            xdg_config=xdg_config,
-            profile=profile,
-            overlay_dir=overlay_dir,
-            agents=agents,
-        )
-        if args.json:
-            print(json.dumps(report, indent=2))
+        if args.command == "list":
+            skills = collect_skill_dirs(dotfiles_dir, xdg_config, overlay_dir, home_dir)
+            for name, path in skills.items():
+                print(f"{name}\t{path}")
+        elif args.command == "status":
+            agents = resolve_agents(xdg_config, None, persist=False)
+            report = status_report(
+                dotfiles_dir=dotfiles_dir,
+                home_dir=home_dir,
+                xdg_config=xdg_config,
+                profile=profile,
+                overlay_dir=overlay_dir,
+                agents=agents,
+            )
+            if args.json:
+                print(json.dumps(report, indent=2))
+            else:
+                ctx_ok = report["canonical_context_ok"]
+                synced_count = len(report["synced_skills"])
+                skills_dir = report["canonical_skills_dir"]
+                print(f"Profile          : {report['profile']}")
+                print(f"Canonical AGENTS : {report['canonical_context']} (ok={ctx_ok})")
+                print(f"Canonical Skills : {skills_dir} ({synced_count} synced)")
+                print(
+                    f"Opt-in Harnesses : {', '.join(report['configured_agents']) or '<none>'}"
+                )
         else:
-            ctx_ok = report["canonical_context_ok"]
-            synced_count = len(report["synced_skills"])
-            print(f"Profile          : {report['profile']}")
-            print(f"Canonical AGENTS : {report['canonical_context']} (ok={ctx_ok})")
-            print(f"Canonical Skills : {report['canonical_skills_dir']} ({synced_count} synced)")
-            print(f"Opt-in Harnesses : {', '.join(report['configured_agents']) or '<none>'}")
-        return 0
+            agents = resolve_agents(
+                xdg_config,
+                args.agents,
+                persist=(args.agents is not None),
+                dry_run=args.dry_run,
+            )
+            res = sync_all(
+                dotfiles_dir=dotfiles_dir,
+                home_dir=home_dir,
+                xdg_config=xdg_config,
+                profile=profile,
+                overlay_dir=overlay_dir,
+                agents=agents,
+                force_copy=args.copy,
+                dry_run=args.dry_run,
+            )
+            if args.json:
+                print(json.dumps(res, indent=2))
+            else:
+                prefix = "[dry-run] " if args.dry_run else ""
+                print(
+                    f"{prefix}Synced {len(res['skills'])} skills and {profile} context -> "
+                    f"{res['canonical_context']}"
+                )
+                for agent in res["agents"]:
+                    print(f"{prefix}Wired opt-in harness: {agent}")
+    except ValueError as exc:
+        print(f"sync-agents error: {exc}", file=sys.stderr)
+        return 2
 
-    agents = resolve_agents(
-        xdg_config,
-        args.agents,
-        persist=(args.agents is not None),
-        dry_run=args.dry_run,
-    )
-    res = sync_all(
-        dotfiles_dir=dotfiles_dir,
-        home_dir=home_dir,
-        xdg_config=xdg_config,
-        profile=profile,
-        overlay_dir=overlay_dir,
-        agents=agents,
-        force_copy=args.copy,
-        dry_run=args.dry_run,
-    )
-    if args.json:
-        print(json.dumps(res, indent=2))
-    else:
-        prefix = "[dry-run] " if args.dry_run else ""
-        print(
-            f"{prefix}Synced {len(res['skills'])} skills and {profile} context -> "
-            f"{res['canonical_context']}"
-        )
-        for agent in res["agents"]:
-            print(f"{prefix}Wired opt-in harness: {agent}")
     return 0
 
 

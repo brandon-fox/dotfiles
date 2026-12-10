@@ -61,9 +61,13 @@ def has_active_overlay() -> bool:
     local_env = _xdg_config_home() / "dotfiles" / "local.env"
     if local_env.is_file():
         for line in local_env.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = re.match(r'^export\s+DOTFILES_OVERLAY_DIR=["\']?(.*?)["\']?\s*$', line.strip())
-            if m and m.group(1) and Path(m.group(1)).is_dir():
-                return True
+            stripped = line.strip()
+            if stripped.startswith("export ") and "=" in stripped:
+                lhs, rhs = stripped[7:].split("=", 1)
+                if lhs.strip() == "DOTFILES_OVERLAY_DIR":
+                    val = rhs.strip().strip("\"'")
+                    if val and Path(val).is_dir():
+                        return True
     overlay_dir = _xdg_config_home() / "dotfiles" / "overlay"
     return overlay_dir.is_dir()
 
