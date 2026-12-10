@@ -32,10 +32,7 @@ INTERNAL_DOMAIN_RE = re.compile(
     r"(?<![A-Za-z0-9_-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:corp|internal|intranet|home\.arpa)(?![A-Za-z0-9.-])",
     re.IGNORECASE,
 )
-FORMAT_PATCH_FROM_RE = re.compile(
-    r"^From:\s+.*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
-    re.IGNORECASE,
-)
+SAFE_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/@][A-Za-z0-9._/^~@-]*$")
 
 SCRUB_EXACT = {
     "DOTFILES_DIR",
@@ -204,14 +201,18 @@ def audit_text(
                 if any(email.endswith(dom) for dom in check_leaks.ALLOWED_EMAIL_DOMAINS):
                     continue
                 findings.append(f"{source_name}:{lineno}: non-noreply email {email!r}")
-            from_match = FORMAT_PATCH_FROM_RE.match(line)
-            if from_match:
-                from_email = from_match.group(1).lower()
-                if (
-                    from_email not in check_leaks.ALLOWED_EXACT_EMAILS
-                    and not any(from_email.endswith(d) for d in check_leaks.ALLOWED_EMAIL_DOMAINS)
-                ):
-                    findings.append(f"{source_name}:{lineno}: non-noreply patch From header")
+            if line.lower().startswith("from:"):
+                for match in check_leaks.EMAIL_RE.finditer(line):
+                    from_email = match.group(0).lower()
+                    if (
+                        from_email not in check_leaks.ALLOWED_EXACT_EMAILS
+                        and not any(
+                            from_email.endswith(d) for d in check_leaks.ALLOWED_EMAIL_DOMAINS
+                        )
+                    ):
+                        findings.append(
+                            f"{source_name}:{lineno}: non-noreply patch From header"
+                        )
 
         # Never allow skipping confidential terms/denylist hits
         for label, pat in extra_patterns:
@@ -702,17 +703,25 @@ def run_container_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
 def _confine_cli_path(raw: str, *, allow_config_home: bool = False) -> pathlib.Path:
     if "\x00" in raw:
         raise ValueError("Invalid NUL byte in path")
-    cand = os.path.abspath(os.path.realpath(raw))
-    allowed = [
-        os.path.abspath(os.path.realpath(os.getcwd())),
-        os.path.abspath(os.path.realpath(tempfile.gettempdir())),
-        os.path.abspath(os.path.realpath(str(SCRIPT_DIR.parent))),
+    resolved_raw = os.path.abspath(os.path.realpath(raw))
+    cand = os.path.normcase(resolved_raw)
+    raw_bases = [
+        os.getcwd(),
+        tempfile.gettempdir(),
+        str(SCRIPT_DIR.parent),
     ]
+    for env_key in ("RUNNER_TEMP", "PYTEST_DEBUG_TEMPROOT"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            raw_bases.append(env_val)
     if allow_config_home:
-        allowed.append(os.path.abspath(os.path.realpath(str(pathlib.Path.home() / ".config"))))
-    if not any(cand == base or cand.startswith(base + os.sep) for base in allowed):
+        raw_bases.append(str(pathlib.Path.home() / ".config"))
+    allowed = [os.path.normcase(os.path.abspath(os.path.realpath(b))) for b in raw_bases]
+    if not any(
+        cand == base or cand.startswith(base.rstrip(os.sep) + os.sep) for base in allowed
+    ):
         raise ValueError(f"Path outside allowed workspace/temp boundaries: {raw}")
-    return pathlib.Path(cand)
+    return pathlib.Path(resolved_raw)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -771,8 +780,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if not findings else 1
 
         if args.command == "export-patch":
+            base_ref = args.base.strip()
+            if (
+                not base_ref
+                or base_ref.startswith("-")
+                or not SAFE_GIT_REF_RE.fullmatch(base_ref)
+            ):
+                raise ValueError(f"Invalid git base ref: {args.base}")
             proc = subprocess.run(
-                ["git", "diff", "--binary", args.base],
+                ["git", "diff", "--binary", "--end-of-options", base_ref, "--"],
                 capture_output=True,
                 text=True,
                 check=False,

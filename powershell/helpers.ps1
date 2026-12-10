@@ -184,11 +184,19 @@ function Sync-DotfilesAgents {
         [string]$HomeDir = "",
         [string]$ProfileName = "",
         [string]$OverlayDir = "",
-        [string]$Agents = "",
+        [object]$Agents = "",
         [switch]$AgentsSpecified,
         [switch]$DryRun,
         [switch]$AsJson
     )
+
+    if ($Agents -is [System.Array]) {
+        $Agents = ($Agents | ForEach-Object { [string]$_ }) -join ","
+    } elseif ($null -eq $Agents) {
+        $Agents = ""
+    } else {
+        $Agents = [string]$Agents
+    }
 
     if (-not $DotfilesDir) {
         $DotfilesDir = Split-Path -Parent $PSScriptRoot

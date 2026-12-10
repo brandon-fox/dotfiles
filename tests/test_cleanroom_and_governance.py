@@ -6,6 +6,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 from tests.conftest import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -174,3 +176,30 @@ def test_first_ade_axioms_validator_passes_repo_and_catches_regressions(
     assert any("A9: README.md line 1" in e for e in errs)
     assert any("A9: README.md missing '> **Status:**'" in e for e in errs)
     assert any("SEC: unpinned workflow action" in e for e in errs)
+
+
+def test_cleanroom_confine_cli_path_honors_runner_temp(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_sys_temp = tmp_path / "sys-tmp"
+    fake_runner_temp = tmp_path / "runner-tmp"
+    outside = tmp_path / "outside.txt"
+    fake_sys_temp.mkdir()
+    fake_runner_temp.mkdir()
+    target = fake_runner_temp / "pytest-run" / "terms.txt"
+    target.parent.mkdir()
+    target.write_text("CANARY\n", encoding="utf-8")
+    outside.write_text("x\n", encoding="utf-8")
+
+    monkeypatch.setattr(cleanroom.tempfile, "gettempdir", lambda: str(fake_sys_temp))
+    monkeypatch.setenv("RUNNER_TEMP", str(fake_runner_temp))
+
+    resolved = cleanroom._confine_cli_path(str(target))
+    assert resolved == target.resolve()
+    with pytest.raises(ValueError):
+        cleanroom._confine_cli_path(str(outside))
+
+
+def test_cleanroom_export_patch_rejects_unsafe_base_ref() -> None:
+    assert cleanroom.main(["export-patch", "--base=--output=out.patch"]) == 2
+    assert cleanroom.main(["export-patch", "--base=HEAD;id"]) == 2

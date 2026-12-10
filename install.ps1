@@ -3,7 +3,7 @@ param(
     [ValidateSet("personal", "work", "devcontainer")]
     [string]$ProfileName = "",
     [string]$Overlay = "",
-    [string]$Agents = "",
+    [object]$Agents = "",
     [switch]$DryRun,
     [switch]$Force,
     [string]$HomeDir = "",
