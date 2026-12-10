@@ -233,7 +233,7 @@ if ($miseBin -and -not $DryRun) {
     try {
         & $miseBin trust $DotfilesDir 2>$null | Out-Null
     } catch {
-        # Non-fatal if mise trust is unavailable during bootstrap
+        Write-Verbose "Ignoring non-fatal mise trust failure during bootstrap: $_"
     }
 }
 

@@ -104,7 +104,7 @@ if ($env:TERM -ne "dumb" -and (Get-Command starship -ErrorAction SilentlyContinu
             Invoke-Expression $starshipInit
         }
     } catch {
-        # Keep default prompt if starship init fails
+        Write-Verbose "Keeping default prompt after starship init error: $_"
     }
 }
 
