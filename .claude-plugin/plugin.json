@@ -1,7 +1,7 @@
 {
   "name": "dotfiles",
-  "description": "Portable developer setup skills: bootstrap, corporate TLS/proxy debugging, and public repo hygiene",
-  "version": "0.1.0",
+  "description": "Portable developer setup, global context, and agent skills: grill-me, spec-first-adr, mise-cross-platform, clean-room-contribute, bootstrap, corp TLS, and hygiene",
+  "version": "0.2.0",
   "author": { "name": "brandon-fox" },
   "repository": "https://github.com/brandon-fox/dotfiles",
   "license": "MIT"

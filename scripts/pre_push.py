@@ -3,16 +3,18 @@
 # ///
 """mise run pre-push: the checks a push must pass, runnable by hand or from the git hook.
 
-1. The gate from repo-template (leak-scan, noreply-author). A repo whose
+1. Work profile / corporate overlay push guard blocking direct pushes to personal public remotes.
+2. The gate from repo-template (leak-scan, noreply-author). A repo whose
    pre-commit config already uses them runs its own config; any other repo
    runs them with `pre-commit try-repo` at the pinned commit.
-2. When pyproject.toml exists: ruff, then mypy, pytest and behave where the
+3. When pyproject.toml exists: ruff, then mypy, pytest and behave where the
    repo is set up for them.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -28,6 +30,78 @@ from _dotfiles import (
     repo_root,
     run,
 )
+
+PERSONAL_PUBLIC_REMOTE_RE = re.compile(
+    r"github\.com[:/](?:brandon-fox|First-ADE|vindicta-platform)(?:/|$)",
+    re.IGNORECASE,
+)
+
+
+def _xdg_config_home() -> Path:
+    raw = os.environ.get("XDG_CONFIG_HOME")
+    if raw:
+        return Path(raw)
+    return Path.home() / ".config"
+
+
+def active_profile() -> str:
+    env_profile = os.environ.get("DOTFILES_PROFILE", "").strip().lower()
+    if env_profile:
+        return env_profile
+    profile_file = _xdg_config_home() / "dotfiles" / "profile"
+    if profile_file.is_file():
+        return profile_file.read_text(encoding="utf-8", errors="replace").strip().lower()
+    return "personal"
+
+
+def has_active_overlay() -> bool:
+    env_overlay = os.environ.get("DOTFILES_OVERLAY_DIR", "").strip()
+    if env_overlay and Path(env_overlay).is_dir():
+        return True
+    local_env = _xdg_config_home() / "dotfiles" / "local.env"
+    if local_env.is_file():
+        for line in local_env.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r'^export\s+DOTFILES_OVERLAY_DIR=["\']?(.*?)["\']?\s*$', line.strip())
+            if m and m.group(1) and Path(m.group(1)).is_dir():
+                return True
+    overlay_dir = _xdg_config_home() / "dotfiles" / "overlay"
+    return overlay_dir.is_dir()
+
+
+def is_personal_public_remote(url: str) -> bool:
+    return bool(url and PERSONAL_PUBLIC_REMOTE_RE.search(url.strip()))
+
+
+def work_push_guard(
+    root: Path,
+    remote_url: str | None = None,
+    *,
+    profile: str | None = None,
+    overlay_active: bool | None = None,
+) -> list[str]:
+    url = (
+        remote_url
+        if remote_url is not None
+        else os.environ.get("PRE_COMMIT_REMOTE_URL")
+        or output("git", "-C", str(root), "remote", "get-url", "origin")
+    )
+    if not is_personal_public_remote(url):
+        return []
+
+    prof = profile if profile is not None else active_profile()
+    ov = overlay_active if overlay_active is not None else has_active_overlay()
+    work_flagged = os.environ.get("DOTFILES_WORK_OVERLAY_ACTIVE", "").strip() == "1"
+
+    if prof == "work" or work_flagged or (ov and prof != "personal"):
+        print(
+            "pre-push: blocked push to personal public remote while DOTFILES_PROFILE=work "
+            "or a corporate overlay is active.\n"
+            "Sanitize and re-verify changes in a personal clean room via "
+            "`dotfiles-cleanroom audit` and `dotfiles-cleanroom test`.",
+            file=sys.stderr,
+        )
+        return ["work-profile-public-push-guard"]
+    return []
 
 
 def push_range() -> list[str]:
@@ -122,7 +196,7 @@ def python_checks(root: Path) -> list[str]:
 def main() -> int:
     root = repo_root()
     os.chdir(root)
-    failed = gate(root) + python_checks(root)
+    failed = work_push_guard(root) + gate(root) + python_checks(root)
     if failed:
         print("\npre-push: blocked by " + ", ".join(failed))
         return 1

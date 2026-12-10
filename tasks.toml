@@ -8,7 +8,7 @@ dir = "{{cwd}}"
 run = 'uv run --script "{{vars.dotfiles}}/scripts/setup_hooks.py"'
 
 [pre-push]
-description = "Run the push checks: leak scan, noreply authorship, then Python gates if pyproject.toml exists"
+description = "Run the push checks: work guard, leak scan, noreply authorship, then Python gates"
 dir = "{{cwd}}"
 run = 'uv run --script "{{vars.dotfiles}}/scripts/pre_push.py"'
 
@@ -21,3 +21,13 @@ run = 'uv run --script "{{vars.dotfiles}}/scripts/help.py"'
 description = "Add the canonical AGENTS.md to the current repo (FORCE=1 replaces an existing one)"
 dir = "{{cwd}}"
 run = 'uv run --script "{{vars.dotfiles}}/scripts/init_agent_rules.py"'
+
+[sync-agents]
+description = "Sync canonical ~/.config/agents context and skills (and opt-in harnesses)"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/sync_agents.py"'
+
+[cleanroom]
+description = "Run hermetic clean-room validation or audit sanitized patches"
+dir = "{{cwd}}"
+run = 'uv run --script "{{vars.dotfiles}}/scripts/cleanroom.py"'

@@ -43,7 +43,7 @@ case "$cmd" in
     fi
     skeleton="${DOTFILES_DIR}/templates/overlay-skeleton"
     [ -d "$skeleton" ] || { printf 'Missing skeleton directory: %s\n' "$skeleton" >&2; exit 1; }
-    mkdir -p "$target" "${target}/certs"
+    mkdir -p "$target" "${target}/certs" "${target}/skills" "${target}/leak-scan"
     for f in "${skeleton}"/*; do
       [ -f "$f" ] || continue
       base="$(basename "$f")"

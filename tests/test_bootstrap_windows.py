@@ -71,7 +71,7 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     install_script = REPO_ROOT / "install.ps1"
     install_cmd = (
         f"& '{install_script}' -ProfileName work -Overlay '{overlay_dir}' "
-        f"-HomeDir '{fake_home}' -ProfilePath '{fake_profile}'"
+        f"-Agents claude,gemini,codex -HomeDir '{fake_home}' -ProfilePath '{fake_profile}'"
     )
     first = _run_ps(install_cmd)
     assert first.returncode == 0, first.stderr
@@ -83,6 +83,21 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     assert profile_text.count("# >>> brandon-fox/dotfiles >>>") == 1
     assert (fake_home / ".config" / "mise" / "config.toml").is_file()
     assert (fake_home / ".config" / "starship.toml").is_file()
+    assert (fake_home / ".config" / "agents" / "AGENTS.md").is_file()
+    assert (fake_home / ".config" / "agents" / "skills" / "grill-me" / "SKILL.md").is_file()
+    assert (fake_home / ".claude" / "CLAUDE.md").is_file()
+    assert (fake_home / ".gemini" / "GEMINI.md").is_file()
+    assert (fake_home / ".gemini" / "config" / "skills.json").is_file()
+    assert (fake_home / ".codex" / "AGENTS.md").is_file()
+
+    for md_path in (
+        fake_home / ".config" / "agents" / "AGENTS.md",
+        fake_home / ".claude" / "CLAUDE.md",
+        fake_home / ".gemini" / "GEMINI.md",
+        fake_home / ".gemini" / "config" / "skills.json",
+        fake_home / ".codex" / "AGENTS.md",
+    ):
+        assert not md_path.read_bytes().startswith(b"\xef\xbb\xbf"), f"Unexpected BOM in {md_path}"
 
     # Verify generated .gitconfig has no BOM and is readable by git
     git_probe = subprocess.run(
@@ -128,4 +143,6 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     assert status["profile"] == "work"
     assert status["overlayActive"] is True
     assert status["caBundleOk"] is True
+    assert status["agentsContextOk"] is True
+    assert status["skillsCount"] >= 7
     assert "localhost" in status["noProxy"]

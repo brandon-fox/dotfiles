@@ -9,7 +9,8 @@ Use this skill when tools (`git`, `curl`, `uv`, `pip`, `node`, `mise`) fail behi
 
 ## Rules
 - **Never** disable TLS verification (`GIT_SSL_NO_VERIFY`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `--insecure`, or `-k`) as a permanent fix.
-- Keep corporate CA bundles and internal proxy URLs outside this public repository (in `~/.config/dotfiles/certs/` or a private overlay).
+- Keep corporate CA bundles, internal hostnames, and proxy URLs outside public repositories (in `~/.config/dotfiles/certs/` or a private overlay).
+- Keep `localhost`, `127.0.0.1`, and `::1` in `NO_PROXY` / `no_proxy` so local servers and agent MCP transports do not traverse the proxy.
 
 ## Steps
 
@@ -17,26 +18,22 @@ Use this skill when tools (`git`, `curl`, `uv`, `pip`, `node`, `mise`) fail behi
    ```bash
    dotfiles-doctor --json
    ```
-   Check `ca_bundle`, `ca_status`, `proxy_active`, and `no_proxy_ok`.
+   Check `ca_bundle`, `ca_status`, `proxy_active`, and `no_proxy_ok` (on Windows PowerShell, run `Get-DotfilesStatus` and `Get-ProxyStatus`).
 
 2. **Verify the corporate root CA bundle**:
    - Export or concatenate your organization's root + intermediate PEM certificates to:
      `~/.config/dotfiles/certs/corp-ca-bundle.pem` (or `<overlay>/certs/ca-bundle.pem`).
-   - Reload your shell so `shell/corp-tls.sh` (or `powershell/corp-tls.ps1`) exports:
-     - `SSL_CERT_FILE`
-     - `REQUESTS_CA_BUNDLE`
-     - `CURL_CA_BUNDLE`
-     - `NODE_EXTRA_CA_CERTS`
-     - `GIT_SSL_CAINFO`
-     - `PIP_CERT`
-     - `AWS_CA_BUNDLE`
-     - `UV_NATIVE_TLS=true`
+   - Reload your shell so `shell/corp-tls.sh` (or `powershell/corp-tls.ps1`) exports `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, and `UV_NATIVE_TLS=true`.
 
 3. **Verify `NO_PROXY` hygiene**:
-   - Ensure `localhost`, `127.0.0.1`, `::1`, and internal corporate suffixes are excluded from proxying so local dev servers and MCP stdio/HTTP bridges do not route through the corporate proxy.
+   - Confirm `localhost,127.0.0.1,::1` and internal suffixes are present in `NO_PROXY` and `no_proxy`.
 
-4. **Verify end-to-end TLS**:
+4. **Test end-to-end TLS connectivity**:
    ```bash
    curl -I https://pypi.org/simple/
    git ls-remote https://github.com/brandon-fox/dotfiles.git HEAD
    ```
+
+## Verification
+- Confirm `dotfiles-doctor --json` reports `"ca_status": "ok"`, `"no_proxy_ok": true`, and `"errors": 0`.
+- Confirm `dotfiles-verify --json` exits `0` with no CA or proxy warnings under `--strict`.

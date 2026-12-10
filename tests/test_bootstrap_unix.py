@@ -144,7 +144,32 @@ def test_interactive_shell_overlay_corp_tls_and_doctor(tmp_path: pathlib.Path) -
     assert doctor["overlay_active"] is True
     assert doctor["ca_status"] == "ok"
     assert doctor["no_proxy_ok"] is True
+    assert doctor["agents_context_ok"] is True
+    assert doctor["skills_count"] >= 7
     assert doctor["errors"] == 0
+
+
+def test_install_sh_opt_in_agents_non_destructive(tmp_path: pathlib.Path) -> None:
+    fake_home = tmp_path / "home"
+    (fake_home / ".claude").mkdir(parents=True)
+    (fake_home / ".claude" / "CLAUDE.md").write_text("# Corp rule\nKeep me.\n", encoding="utf-8")
+    repo_bash = to_bash_path(REPO_ROOT, BASH_EXE)
+
+    install_cmd = (
+        f'"{repo_bash}/install.sh" --profile personal '
+        "--agents claude,gemini,codex --skip-mise --yes"
+    )
+    first = _run_bash(install_cmd, fake_home)
+    assert first.returncode == 0, first.stderr
+    second = _run_bash(install_cmd, fake_home)
+    assert second.returncode == 0, second.stderr
+
+    claude_text = (fake_home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "Keep me." in claude_text
+    assert claude_text.count("<!-- >>> brandon-fox/dotfiles >>> -->") == 1
+    assert (fake_home / ".gemini" / "GEMINI.md").is_file()
+    assert (fake_home / ".gemini" / "config" / "skills.json").is_file()
+    assert (fake_home / ".codex" / "AGENTS.md").is_file()
 
 
 def test_devcontainer_auto_detection(tmp_path: pathlib.Path) -> None:

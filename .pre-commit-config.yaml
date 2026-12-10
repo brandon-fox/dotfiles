@@ -36,13 +36,18 @@ repos:
         pass_filenames: false
         always_run: true
       - id: skill-frontmatter
-        name: skills/<name>/SKILL.md frontmatter
+        name: skills/<name>/SKILL.md strict validation
         language: python
-        entry: python scripts/check_skills.py
+        entry: python scripts/check_skills.py --strict
         pass_filenames: false
-        files: ^skills/
+        files: ^(skills/|scripts/check_skills\.py|\.antigravity-plugin/|\.claude-plugin/|gemini-extension\.json)
       - id: unix-lf-check
         name: Unix shell scripts use LF line endings
         language: python
         entry: python scripts/check_lf.py
+        pass_filenames: false
+      - id: first-ade-axioms
+        name: First-ADE axioms & SHA-pinned governance
+        language: python
+        entry: python scripts/check_axioms.py
         pass_filenames: false

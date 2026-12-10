@@ -9,8 +9,8 @@ usage() {
   cat <<'EOF'
 Usage:
   dotfiles-skills list
-  dotfiles-skills check
-  dotfiles-skills sync [--target <dir>] [--dry-run]
+  dotfiles-skills check [--strict]
+  dotfiles-skills sync [--target <dir>] [--agents <list>] [--dry-run]
 EOF
 }
 
@@ -27,6 +27,9 @@ expand_path() {
 
 collect_roots() {
   printf '%s\n' "${DOTFILES_DIR}/skills"
+  if [ -n "${DOTFILES_OVERLAY_DIR:-}" ] && [ -d "${DOTFILES_OVERLAY_DIR}/skills" ]; then
+    printf '%s\n' "${DOTFILES_OVERLAY_DIR}/skills"
+  fi
   for conf in "${XDG_CONFIG_HOME}/dotfiles/skills.conf" "${DOTFILES_OVERLAY_DIR:-}/skills.conf"; do
     [ -r "$conf" ] || continue
     while IFS= read -r line || [ -n "$line" ]; do
@@ -59,6 +62,19 @@ case "$cmd" in
     ;;
 
   check)
+    strict_flag=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --strict)
+          strict_flag="--strict"
+          shift
+          ;;
+        *)
+          printf 'Unknown option for check: %s\n' "$1" >&2
+          exit 2
+          ;;
+      esac
+    done
     py=""
     for _py_cand in python3 python; do
       if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
@@ -71,17 +87,29 @@ case "$cmd" in
       printf 'python is required for dotfiles-skills check\n' >&2
       exit 1
     fi
-    (cd "${DOTFILES_DIR}" && "$py" scripts/check_skills.py)
+    if [ -n "$strict_flag" ]; then
+      (cd "${DOTFILES_DIR}" && "$py" scripts/check_skills.py --strict)
+    else
+      (cd "${DOTFILES_DIR}" && "$py" scripts/check_skills.py)
+    fi
     ;;
 
   sync)
     target="${XDG_CONFIG_HOME}/agents/skills"
+    custom_target=0
+    agents_spec=""
     dry_run=0
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --target)
           target="${2:-}"
           [ -n "$target" ] || { printf 'Missing --target value\n' >&2; exit 2; }
+          custom_target=1
+          shift 2
+          ;;
+        --agents)
+          agents_spec="${2:-}"
+          [ -n "$agents_spec" ] || { printf 'Missing --agents value\n' >&2; exit 2; }
           shift 2
           ;;
         --dry-run)
@@ -94,6 +122,19 @@ case "$cmd" in
           ;;
       esac
     done
+
+    if [ "$custom_target" -eq 0 ] && [ -x "${DOTFILES_DIR}/bin/dotfiles-agents" ]; then
+      args=(sync)
+      if [ -n "$agents_spec" ]; then
+        args+=(--agents "$agents_spec")
+      fi
+      if [ "$dry_run" -eq 1 ]; then
+        args+=(--dry-run)
+      fi
+      if "${DOTFILES_DIR}/bin/dotfiles-agents" "${args[@]}" 2>/dev/null; then
+        exit 0
+      fi
+    fi
 
     if [ "$dry_run" -eq 0 ]; then
       mkdir -p "$target"

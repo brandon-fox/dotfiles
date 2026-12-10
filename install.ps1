@@ -3,6 +3,7 @@ param(
     [ValidateSet("personal", "work", "devcontainer")]
     [string]$ProfileName = "",
     [string]$Overlay = "",
+    [string]$Agents = "",
     [switch]$DryRun,
     [switch]$Force,
     [string]$HomeDir = "",
@@ -172,6 +173,7 @@ Update-ManagedProfileBlock -TargetProfile $ProfilePath -DotfilesRoot $DotfilesDi
 Update-GitConfigInclude -HomeRoot $HomeDir -DotfilesRoot $DotfilesDir
 
 # 6. Attach private overlay if requested
+$resolvedOverlay = ""
 if ($Overlay) {
     if (-not (Test-Path -LiteralPath $Overlay -PathType Container)) {
         throw "Overlay directory does not exist: $Overlay"
@@ -204,6 +206,31 @@ if ($Overlay) {
             Copy-Item -LiteralPath $overlayGitCfg -Destination (Join-Path $overlayCfgCopyDir "gitconfig") -Force
         }
     }
+}
+
+# 7. Sync canonical ~/.config/agents context & skills (and opt-in harnesses)
+. (Join-Path $DotfilesDir "powershell\helpers.ps1")
+$syncParams = @{
+    DotfilesDir = $DotfilesDir
+    HomeDir     = $HomeDir
+    DryRun      = [bool]$DryRun
+}
+if ($ProfileName) {
+    $syncParams["ProfileName"] = $ProfileName
+}
+if ($resolvedOverlay) {
+    $syncParams["OverlayDir"] = $resolvedOverlay
+}
+if ($PSBoundParameters.ContainsKey("Agents")) {
+    $syncParams["Agents"] = $Agents
+    $syncParams["AgentsSpecified"] = $true
+}
+[void](Sync-DotfilesAgents @syncParams)
+
+# 8. Trust dotfiles config in mise if available
+$miseBin = Resolve-MiseBinaryPath
+if ($miseBin -and -not $DryRun) {
+    try { & $miseBin trust $DotfilesDir 2>$null | Out-Null } catch {}
 }
 
 Write-Output "Dotfiles installed (Windows PowerShell) from $DotfilesDir"

@@ -32,6 +32,8 @@ if [ -r "${DOTFILES_DIR}/shell/corp-tls.sh" ]; then
   . "${DOTFILES_DIR}/shell/corp-tls.sh"
 fi
 
+XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+
 errors=0
 warnings=0
 
@@ -114,6 +116,23 @@ if [ -n "$python_path" ] && [ -r "${DOTFILES_DIR}/scripts/check_skills.py" ]; th
   fi
 fi
 
+agents_context_ok=false
+if [ -r "${XDG_CONFIG_HOME}/agents/AGENTS.md" ]; then
+  agents_context_ok=true
+else
+  warnings=$((warnings + 1))
+fi
+
+skills_count=0
+if [ -d "${XDG_CONFIG_HOME}/agents/skills" ]; then
+  for _sd in "${XDG_CONFIG_HOME}/agents/skills"/*; do
+    if [ -d "$_sd" ] && [ -f "${_sd}/SKILL.md" ]; then
+      skills_count=$((skills_count + 1))
+    fi
+  done
+  unset _sd
+fi
+
 json_escape() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
@@ -139,6 +158,8 @@ if [ "$JSON_OUT" -eq 1 ]; then
   printf '  "python_path": "%s",\n' "$(json_escape "$python_path")"
   printf '  "uv_path": "%s",\n' "$(json_escape "$uv_path")"
   printf '  "skills_ok": %s,\n' "$skills_ok"
+  printf '  "agents_context_ok": %s,\n' "$agents_context_ok"
+  printf '  "skills_count": %d,\n' "$skills_count"
   printf '  "warnings": %d,\n' "$warnings"
   printf '  "errors": %d\n' "$errors"
   printf '}\n'
@@ -154,7 +175,8 @@ else
   printf '  git              : %s (%s)\n' "${git_path:-<missing>}" "${git_email:-<no email>}"
   printf '  python           : %s\n' "${python_path:-<not found>}"
   printf '  uv               : %s\n' "${uv_path:-<not found>}"
-  printf '  skills_ok        : %s\n' "$skills_ok"
+  printf '  skills_ok        : %s (synced=%d)\n' "$skills_ok" "$skills_count"
+  printf '  agents_context   : %s\n' "$agents_context_ok"
   printf '  warnings=%d errors=%d\n' "$warnings" "$errors"
 fi
 

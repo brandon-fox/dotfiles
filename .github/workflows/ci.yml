@@ -16,12 +16,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install pre-commit
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - run: uv tool install pre-commit==4.7.0
       - run: pre-commit run --all-files --show-diff-on-failure
       - run: |
           shellcheck install.sh shell/env.sh shell/corp-tls.sh shell/mise.sh \
             shell/aliases.sh shell/functions.sh shell/prompt.sh \
             shell/bashrc shell/bash_profile bin/* scripts/check_authors.sh
+          zsh -n shell/zshrc
+          python scripts/check_skills.py --strict
+          python scripts/check_axioms.py
 
   test:
     strategy:
@@ -36,7 +45,58 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install pytest behave ruff
-      - run: ruff check scripts tests
-      - run: pytest -v
-      - run: behave tests/features
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          install: false
+          cache: false
+      - run: uv sync
+      - run: uv run ruff check scripts tests
+      - run: |
+          uv run python -c "import pathlib, sys, tempfile, uuid, pytest; extra = [f'--basetemp={pathlib.Path(tempfile.gettempdir()) / (\"pytest-\" + uuid.uuid4().hex[:8])}'] if sys.platform == 'win32' else []; raise SystemExit(pytest.main(['-v', *extra]))"
+      - run: uv run behave tests/features
+      - name: Verify live mise global & repo tasks across shells
+        shell: bash
+        env:
+          DOTFILES_DIR: ${{ github.workspace }}
+          MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/config/mise/config.toml
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: |
+          mise trust "${GITHUB_WORKSPACE}" || true
+          mise trust "${GITHUB_WORKSPACE}/config/mise/config.toml" || true
+          tasks_out="$(mise tasks ls)"
+          echo "$tasks_out"
+          for expected in setup pre-push help init-agent-rules sync-agents cleanroom lint test bdd cleanroom-ci; do
+            grep -q "$expected" <<< "$tasks_out"
+          done
+          mise run help
+          mise run sync-agents -- --dry-run
+          mise run cleanroom -- test --mode process --json
+      - name: Verify Windows PowerShell and Git Bash parity
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $tmpHome = Join-Path $env:RUNNER_TEMP "dotfiles-ps-ci"
+          $tmpProf = Join-Path $tmpHome "Documents\PowerShell\profile.ps1"
+          New-Item -ItemType Directory -Path (Split-Path -Parent $tmpProf) -Force | Out-Null
+          & "$env:GITHUB_WORKSPACE\install.ps1" -ProfileName personal -Agents claude,gemini,codex -HomeDir $tmpHome -ProfilePath $tmpProf
+          $env:USERPROFILE = $tmpHome
+          $env:TERM = "dumb"
+          . $tmpProf
+          $verifyJson = Test-DotfilesSetup -AsJson -HomeDir $tmpHome
+          Write-Output $verifyJson
+          $verify = $verifyJson | ConvertFrom-Json
+          if (-not $verify.ok) { throw "Test-DotfilesSetup failed" }
+
+  cleanroom-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python scripts/cleanroom.py test --mode container --require-container --json
