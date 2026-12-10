@@ -17,10 +17,3 @@ status.show_tools = true
 [tools]
 uv = "0.13.13"
 "pipx:pre-commit" = "4.7.0"
-ripgrep = "latest"
-fd = "latest"
-jq = "latest"
-bat = "latest"
-fzf = "latest"
-starship = "latest"
-ruff = "latest"

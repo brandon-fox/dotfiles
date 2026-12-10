@@ -4,46 +4,12 @@ from __future__ import annotations
 
 import os
 import pathlib
-import shutil
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-
-def find_bash() -> str | None:
-    """Return a POSIX/Git Bash executable suitable for running Unix dotfiles scripts."""
-    if sys.platform == "win32":
-        candidates = [
-            r"C:\Program Files\Git\bin\bash.exe",
-            r"C:\Program Files\Git\usr\bin\bash.exe",
-        ]
-        for candidate in candidates:
-            if pathlib.Path(candidate).is_file():
-                return candidate
-        git_exe = shutil.which("git")
-        if git_exe:
-            git_bash = pathlib.Path(git_exe).resolve().parent.parent / "bin" / "bash.exe"
-            if git_bash.is_file():
-                return str(git_bash)
-        return None
-    return shutil.which("bash")
-
-
-def find_powershell() -> str | None:
-    """Return pwsh or Windows PowerShell executable."""
-    return shutil.which("pwsh") or shutil.which("powershell")
-
-
-def to_bash_path(path: pathlib.Path, bash_exe: str | None = None) -> str:
-    """Convert a host path into a bash-compatible path."""
-    del bash_exe
-    if sys.platform != "win32":
-        return str(path)
-    s = os.path.abspath(os.path.realpath(str(path))).replace("\\", "/")
-    if len(s) >= 2 and s[0].isalpha() and s[1] == ":":
-        rest = s[2:] if s[2:].startswith("/") else f"/{s[2:]}"
-        return f"/{s[0].lower()}{rest}"
-    return s
+from _dotfiles import find_bash, find_powershell, to_bash_path  # noqa: E402
 
 
 def isolated_bash_env(home_dir: pathlib.Path, bash_exe: str | None = None) -> dict[str, str]:
@@ -89,3 +55,6 @@ def isolated_bash_env(home_dir: pathlib.Path, bash_exe: str | None = None) -> di
     ):
         env.pop(var, None)
     return env
+
+
+__all__ = ["REPO_ROOT", "find_bash", "find_powershell", "isolated_bash_env", "to_bash_path"]

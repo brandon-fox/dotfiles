@@ -28,6 +28,10 @@ from _dotfiles import (
     output,
     pre_commit,
     repo_root,
+    resolve_home,
+    resolve_overlay_dir,
+    resolve_profile,
+    resolve_xdg_config,
     run,
 )
 
@@ -37,39 +41,12 @@ PERSONAL_PUBLIC_REMOTE_RE = re.compile(
 )
 
 
-def _xdg_config_home() -> Path:
-    raw = os.environ.get("XDG_CONFIG_HOME")
-    if raw:
-        return Path(raw)
-    return Path.home() / ".config"
-
-
 def active_profile() -> str:
-    env_profile = os.environ.get("DOTFILES_PROFILE", "").strip().lower()
-    if env_profile:
-        return env_profile
-    profile_file = _xdg_config_home() / "dotfiles" / "profile"
-    if profile_file.is_file():
-        return profile_file.read_text(encoding="utf-8", errors="replace").strip().lower()
-    return "personal"
+    return resolve_profile(resolve_xdg_config(resolve_home()), strict=False)
 
 
 def has_active_overlay() -> bool:
-    env_overlay = os.environ.get("DOTFILES_OVERLAY_DIR", "").strip()
-    if env_overlay and Path(env_overlay).is_dir():
-        return True
-    local_env = _xdg_config_home() / "dotfiles" / "local.env"
-    if local_env.is_file():
-        for line in local_env.read_text(encoding="utf-8", errors="replace").splitlines():
-            stripped = line.strip()
-            if stripped.startswith("export ") and "=" in stripped:
-                lhs, rhs = stripped[7:].split("=", 1)
-                if lhs.strip() == "DOTFILES_OVERLAY_DIR":
-                    val = rhs.strip().strip("\"'")
-                    if val and Path(val).is_dir():
-                        return True
-    overlay_dir = _xdg_config_home() / "dotfiles" / "overlay"
-    return overlay_dir.is_dir()
+    return resolve_overlay_dir(resolve_xdg_config(resolve_home())) is not None
 
 
 def is_personal_public_remote(url: str) -> bool:

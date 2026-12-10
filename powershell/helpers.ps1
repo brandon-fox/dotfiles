@@ -13,6 +13,27 @@ function Resolve-MiseBinaryPath {
     return $null
 }
 
+function Resolve-DotfilesPython {
+    foreach ($name in @("python3", "python")) {
+        $cand = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cand -and $cand.Source) {
+            $prevEap = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                & $cand.Source -c "import sys" 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    return $cand.Source
+                }
+            } catch {
+                # Ignore Windows App Execution Alias stubs or non-runnable shims.
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+        }
+    }
+    return $null
+}
+
 function Write-DotfilesUtf8NoBom {
     param(
         [string]$Path,
@@ -41,17 +62,9 @@ function Update-DotfilesMarkdownBlock {
         $inBlock = $false
         foreach ($line in ($raw -split "`n")) {
             $trimmed = $line.Trim()
-            if ($trimmed -eq $beginMarker) {
-                $inBlock = $true
-                continue
-            }
-            if ($trimmed -eq $endMarker) {
-                $inBlock = $false
-                continue
-            }
-            if (-not $inBlock) {
-                $kept.Add($line)
-            }
+            if ($trimmed -eq $beginMarker) { $inBlock = $true; continue }
+            if ($trimmed -eq $endMarker) { $inBlock = $false; continue }
+            if (-not $inBlock) { $kept.Add($line) }
         }
     }
 
@@ -59,12 +72,9 @@ function Update-DotfilesMarkdownBlock {
         $kept.RemoveAt($kept.Count - 1)
     }
 
-    if ($kept.Count -gt 0) {
-        $kept.Add("")
-    }
+    if ($kept.Count -gt 0) { $kept.Add("") }
     $kept.Add($beginMarker)
-    $normManaged = ($ManagedContent -replace "`r`n", "`n").TrimEnd("`n")
-    foreach ($line in ($normManaged -split "`n")) {
+    foreach ($line in ((($ManagedContent -replace "`r`n", "`n").TrimEnd("`n")) -split "`n")) {
         $kept.Add($line)
     }
     $kept.Add($endMarker)
@@ -87,9 +97,7 @@ function Sync-DotfilesSkillTree {
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) {
         try {
             $parsed = (Get-Content -LiteralPath $markerPath -Raw) | ConvertFrom-Json
-            if ($parsed -and $parsed.managed) {
-                $prevManaged = @($parsed.managed)
-            }
+            if ($parsed -and $parsed.managed) { $prevManaged = @($parsed.managed) }
         } catch {
             $prevManaged = @()
         }
@@ -104,26 +112,18 @@ function Sync-DotfilesSkillTree {
         }
         foreach ($oldName in $removed) {
             $oldPath = Join-Path $TargetDir $oldName
-            if (Test-Path -LiteralPath $oldPath) {
-                Remove-Item -LiteralPath $oldPath -Recurse -Force
-            }
+            if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Recurse -Force }
         }
         foreach ($skillName in $syncedNames) {
-            $src = $SkillsMap[$skillName]
             $dest = Join-Path $TargetDir $skillName
-            if (Test-Path -LiteralPath $dest) {
-                Remove-Item -LiteralPath $dest -Recurse -Force
-            }
-            Copy-Item -LiteralPath $src -Destination $dest -Recurse -Force
+            if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+            Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $dest -Recurse -Force
         }
         $markerJson = ([ordered]@{ managed = @($syncedNames) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
         Write-DotfilesUtf8NoBom -Path $markerPath -Content ($markerJson + "`n")
     }
 
-    return [ordered]@{
-        synced  = $syncedNames
-        removed = $removed
-    }
+    return [ordered]@{ synced = $syncedNames; removed = $removed }
 }
 
 function Update-GeminiSkillsJson {
@@ -134,8 +134,7 @@ function Update-GeminiSkillsJson {
         [switch]$DryRun
     )
     $cfgPath = Join-Path $GeminiDir "config\skills.json"
-    $defaultCanonical = Join-Path $HomeRoot ".config\agents\skills"
-    $entryStr = if ($CanonicalSkillsDir -eq $defaultCanonical) {
+    $entryStr = if ($CanonicalSkillsDir -eq (Join-Path $HomeRoot ".config\agents\skills")) {
         "~/.config/agents/skills"
     } else {
         $CanonicalSkillsDir -replace "\\", "/"
@@ -146,9 +145,7 @@ function Update-GeminiSkillsJson {
         try {
             $loaded = (Get-Content -LiteralPath $cfgPath -Raw) | ConvertFrom-Json
             if ($loaded) {
-                foreach ($prop in $loaded.PSObject.Properties) {
-                    $data[$prop.Name] = $prop.Value
-                }
+                foreach ($prop in $loaded.PSObject.Properties) { $data[$prop.Name] = $prop.Value }
             }
         } catch {
             $data = [ordered]@{}
@@ -160,14 +157,10 @@ function Update-GeminiSkillsJson {
     if ($data.Contains("entries") -and $data["entries"]) {
         foreach ($item in @($data["entries"])) {
             $entriesList.Add($item)
-            if ($item.path -eq $entryStr) {
-                $hasEntry = $true
-            }
+            if ($item.path -eq $entryStr) { $hasEntry = $true }
         }
     }
-    if (-not $hasEntry) {
-        $entriesList.Add([ordered]@{ path = $entryStr })
-    }
+    if (-not $hasEntry) { $entriesList.Add([ordered]@{ path = $entryStr }) }
     $data["entries"] = @($entriesList.ToArray())
 
     if (-not $DryRun) {
@@ -175,6 +168,125 @@ function Update-GeminiSkillsJson {
         Write-DotfilesUtf8NoBom -Path $cfgPath -Content $jsonText
     }
     return $cfgPath
+}
+
+function Sync-DotfilesAgentsFallback {
+    param(
+        [string]$DotfilesDir,
+        [string]$HomeRoot,
+        [string]$XdgConfig,
+        [string]$ProfileName,
+        [string]$OverlayDir,
+        [string]$RawAgents,
+        [bool]$PersistAgents,
+        [switch]$DryRun
+    )
+    if (-not $ProfileName) {
+        $profileFile = Join-Path $XdgConfig "dotfiles\profile"
+        if ($env:DOTFILES_PROFILE) {
+            $ProfileName = $env:DOTFILES_PROFILE
+        } elseif (Test-Path -LiteralPath $profileFile -PathType Leaf) {
+            $ProfileName = (Get-Content -LiteralPath $profileFile -Raw).Trim()
+        } else {
+            $ProfileName = "personal"
+        }
+    }
+    if (@("personal", "work", "devcontainer") -notcontains $ProfileName) {
+        throw "Invalid profile '$ProfileName'"
+    }
+    if (-not $OverlayDir) {
+        $defaultOverlay = Join-Path $XdgConfig "dotfiles\overlay"
+        if ($env:DOTFILES_OVERLAY_DIR) {
+            $OverlayDir = $env:DOTFILES_OVERLAY_DIR
+        } elseif (Test-Path -LiteralPath $defaultOverlay -PathType Container) {
+            $OverlayDir = $defaultOverlay
+        }
+    }
+
+    $validAgents = @("claude", "gemini", "codex")
+    $agentsFile = Join-Path $XdgConfig "dotfiles\agents"
+    if ($null -eq $RawAgents -and (Test-Path -LiteralPath $agentsFile -PathType Leaf)) {
+        $RawAgents = (Get-Content -LiteralPath $agentsFile -Raw)
+    }
+    $selectedAgents = @()
+    if ($null -ne $RawAgents) {
+        $cleaned = $RawAgents.Trim().ToLowerInvariant()
+        if ($cleaned -eq "all") {
+            $selectedAgents = $validAgents
+        } elseif ($cleaned -ne "" -and $cleaned -ne "none") {
+            $dedup = New-Object System.Collections.Generic.List[string]
+            foreach ($part in ($cleaned -split '[,\s]+')) {
+                $item = $part.Trim()
+                if (-not $item) { continue }
+                if ($validAgents -notcontains $item) { throw "Unknown agent harness '$item'" }
+                if (-not $dedup.Contains($item)) { $dedup.Add($item) }
+            }
+            $selectedAgents = @($dedup.ToArray())
+        }
+        if ($PersistAgents -and -not $DryRun) {
+            $payload = if ($selectedAgents.Count -gt 0) { ($selectedAgents -join ",") + "`n" } else { "" }
+            Write-DotfilesUtf8NoBom -Path $agentsFile -Content $payload
+        }
+    }
+
+    $ctxParts = New-Object System.Collections.Generic.List[string]
+    $ctxFiles = @((Join-Path $DotfilesDir "context\base.md"), (Join-Path $DotfilesDir "context\profiles\$ProfileName.md"))
+    if ($OverlayDir) { $ctxFiles += (Join-Path $OverlayDir "context.md") }
+    $ctxFiles += (Join-Path $XdgConfig "dotfiles\context.local.md")
+    foreach ($cf in $ctxFiles) {
+        if ($cf -and (Test-Path -LiteralPath $cf -PathType Leaf)) {
+            $txt = (([System.IO.File]::ReadAllText($cf)) -replace "`r`n", "`n").Trim()
+            if ($txt) { $ctxParts.Add($txt) }
+        }
+    }
+    $composed = if ($ctxParts.Count -gt 0) { ($ctxParts -join "`n`n") + "`n" } else { "" }
+
+    $skillsMap = @{}
+    $roots = @((Join-Path $DotfilesDir "skills"))
+    if ($OverlayDir -and (Test-Path -LiteralPath (Join-Path $OverlayDir "skills") -PathType Container)) {
+        $roots += (Join-Path $OverlayDir "skills")
+    }
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory | Sort-Object Name)) {
+            if (Test-Path -LiteralPath (Join-Path $dir.FullName "SKILL.md") -PathType Leaf) {
+                $skillsMap[$dir.Name] = $dir.FullName
+            }
+        }
+    }
+
+    $canonicalDir = Join-Path $XdgConfig "agents"
+    $canonicalContext = Join-Path $canonicalDir "AGENTS.md"
+    $canonicalSkills = Join-Path $canonicalDir "skills"
+    [void](Update-DotfilesMarkdownBlock -TargetPath $canonicalContext -ManagedContent $composed -DryRun:$DryRun)
+    $canonicalRes = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir $canonicalSkills -DryRun:$DryRun
+
+    $harnessSpecs = @{
+        claude = @(".claude", "CLAUDE.md")
+        gemini = @(".gemini", "GEMINI.md")
+        codex  = @(".codex", "AGENTS.md")
+    }
+    $harnesses = [ordered]@{}
+    foreach ($agent in $selectedAgents) {
+        $dirRel, $ctxName = $harnessSpecs[$agent]
+        $harnessDir = Join-Path $HomeRoot $dirRel
+        [void](Update-DotfilesMarkdownBlock -TargetPath (Join-Path $harnessDir $ctxName) -ManagedContent $composed -DryRun:$DryRun)
+        if ($agent -eq "gemini") {
+            [void](Update-GeminiSkillsJson -GeminiDir $harnessDir -CanonicalSkillsDir $canonicalSkills -HomeRoot $HomeRoot -DryRun:$DryRun)
+        }
+        $harnesses[$agent] = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir (Join-Path $harnessDir "skills") -DryRun:$DryRun
+    }
+
+    return [ordered]@{
+        profile              = $ProfileName
+        overlay_dir          = $OverlayDir
+        canonical_context    = $canonicalContext
+        canonical_skills_dir = $canonicalSkills
+        skills               = @($canonicalRes.synced)
+        agents               = @($selectedAgents)
+        harnesses            = $harnesses
+        dry_run              = [bool]$DryRun
+    }
 }
 
 function Sync-DotfilesAgents {
@@ -198,184 +310,64 @@ function Sync-DotfilesAgents {
         $Agents = [string]$Agents
     }
 
-    if (-not $DotfilesDir) {
-        $DotfilesDir = Split-Path -Parent $PSScriptRoot
-    }
+    if (-not $DotfilesDir) { $DotfilesDir = Split-Path -Parent $PSScriptRoot }
     $homeRoot = if ($HomeDir) { $HomeDir } elseif ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
     $xdgConfig = if ($HomeDir) { Join-Path $homeRoot ".config" } elseif ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $homeRoot ".config" }
+    $agentsProvided = ($AgentsSpecified -or $PSBoundParameters.ContainsKey("Agents"))
 
-    if (-not $ProfileName) {
-        if ($env:DOTFILES_PROFILE) {
-            $ProfileName = $env:DOTFILES_PROFILE
-        } else {
-            $profileFile = Join-Path $xdgConfig "dotfiles\profile"
-            if (Test-Path -LiteralPath $profileFile -PathType Leaf) {
-                $ProfileName = (Get-Content -LiteralPath $profileFile -Raw).Trim()
-            } else {
-                $ProfileName = "personal"
-            }
+    $pyExe = Resolve-DotfilesPython
+    $syncPy = Join-Path $DotfilesDir "scripts\sync_agents.py"
+    if ($pyExe -and (Test-Path -LiteralPath $syncPy -PathType Leaf)) {
+        $pyArgs = @($syncPy, "sync", "--json", "--dotfiles-dir", $DotfilesDir)
+        if ($ProfileName) { $pyArgs += @("--profile", $ProfileName) }
+        if ($OverlayDir) { $pyArgs += @("--overlay", $OverlayDir) }
+        if ($agentsProvided) {
+            $agentArg = if ([string]::IsNullOrWhiteSpace($Agents)) { "none" } else { $Agents }
+            $pyArgs += @("--agents", $agentArg)
         }
-    }
-    if (@("personal", "work", "devcontainer") -notcontains $ProfileName) {
-        throw "Invalid profile '$ProfileName'"
-    }
+        if ($DryRun) { $pyArgs += "--dry-run" }
 
-    if (-not $OverlayDir) {
-        if ($env:DOTFILES_OVERLAY_DIR) {
-            $OverlayDir = $env:DOTFILES_OVERLAY_DIR
-        } else {
-            $localPs1 = Join-Path $xdgConfig "dotfiles\local.ps1"
-            if (Test-Path -LiteralPath $localPs1 -PathType Leaf) {
-                foreach ($line in (Get-Content -LiteralPath $localPs1)) {
-                    if ($line -match '^\$env:DOTFILES_OVERLAY_DIR\s*=\s*["'']?([^"'']+)["'']?\s*$') {
-                        $OverlayDir = $Matches[1].Trim()
-                    }
-                }
-            }
-            if (-not $OverlayDir) {
-                $defaultOverlay = Join-Path $xdgConfig "dotfiles\overlay"
-                if (Test-Path -LiteralPath $defaultOverlay -PathType Container) {
-                    $OverlayDir = $defaultOverlay
-                }
-            }
+        $prev = @{
+            USERPROFILE     = $env:USERPROFILE
+            HOME            = $env:HOME
+            XDG_CONFIG_HOME = $env:XDG_CONFIG_HOME
         }
-    }
-
-    $validAgents = @("claude", "gemini", "codex")
-    $agentsFile = Join-Path $xdgConfig "dotfiles\agents"
-    $selectedAgents = @()
-    $rawAgents = $null
-    if ($AgentsSpecified -or $PSBoundParameters.ContainsKey("Agents")) {
-        $rawAgents = $Agents
-    } elseif ($env:DOTFILES_AGENTS) {
-        $rawAgents = $env:DOTFILES_AGENTS
-    } elseif (Test-Path -LiteralPath $agentsFile -PathType Leaf) {
-        $rawAgents = (Get-Content -LiteralPath $agentsFile -Raw)
-    }
-
-    if ($null -ne $rawAgents) {
-        $cleaned = $rawAgents.Trim().ToLowerInvariant()
-        if ($cleaned -eq "all") {
-            $selectedAgents = @("claude", "gemini", "codex")
-        } elseif ($cleaned -ne "" -and $cleaned -ne "none") {
-            $dedup = New-Object System.Collections.Generic.List[string]
-            foreach ($part in ($cleaned -split '[,\s]+')) {
-                $item = $part.Trim()
-                if (-not $item) { continue }
-                if ($validAgents -notcontains $item) {
-                    throw "Unknown agent harness '$item'"
-                }
-                if (-not $dedup.Contains($item)) {
-                    $dedup.Add($item)
-                }
-            }
-            $selectedAgents = @($dedup.ToArray())
-        }
-        if (($AgentsSpecified -or $PSBoundParameters.ContainsKey("Agents")) -and -not $DryRun) {
-            $payload = if ($selectedAgents.Count -gt 0) { ($selectedAgents -join ",") + "`n" } else { "" }
-            Write-DotfilesUtf8NoBom -Path $agentsFile -Content $payload
-        }
-    }
-
-    $contextParts = New-Object System.Collections.Generic.List[string]
-    $ctxFiles = @(
-        (Join-Path $DotfilesDir "context\base.md"),
-        (Join-Path $DotfilesDir ("context\profiles\" + $ProfileName + ".md"))
-    )
-    if ($OverlayDir) {
-        $ctxFiles += (Join-Path $OverlayDir "context.md")
-    }
-    $ctxFiles += (Join-Path $xdgConfig "dotfiles\context.local.md")
-    foreach ($cf in $ctxFiles) {
-        if ($cf -and (Test-Path -LiteralPath $cf -PathType Leaf)) {
-            $txt = (([System.IO.File]::ReadAllText($cf)) -replace "`r`n", "`n").Trim()
-            if ($txt) {
-                $contextParts.Add($txt)
-            }
-        }
-    }
-    $composedContext = if ($contextParts.Count -gt 0) { ($contextParts -join "`n`n") + "`n" } else { "" }
-
-    $skillRoots = New-Object System.Collections.Generic.List[string]
-    $skillRoots.Add((Join-Path $DotfilesDir "skills"))
-    if ($OverlayDir -and (Test-Path -LiteralPath (Join-Path $OverlayDir "skills") -PathType Container)) {
-        $skillRoots.Add((Join-Path $OverlayDir "skills"))
-    }
-    $confPaths = @((Join-Path $xdgConfig "dotfiles\skills.conf"))
-    if ($OverlayDir) {
-        $confPaths += (Join-Path $OverlayDir "skills.conf")
-    }
-    foreach ($conf in $confPaths) {
-        if (Test-Path -LiteralPath $conf -PathType Leaf) {
-            foreach ($rawLine in (Get-Content -LiteralPath $conf)) {
-                $trimmed = $rawLine.Trim()
-                if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
-                if ($trimmed.StartsWith("~/")) {
-                    $trimmed = Join-Path $homeRoot ($trimmed.Substring(2) -replace "/", "\")
-                } elseif ($trimmed.StartsWith('${HOME}/')) {
-                    $trimmed = Join-Path $homeRoot ($trimmed.Substring(8) -replace "/", "\")
-                } elseif ($trimmed.StartsWith('$HOME/')) {
-                    $trimmed = Join-Path $homeRoot ($trimmed.Substring(6) -replace "/", "\")
-                }
-                if (Test-Path -LiteralPath $trimmed -PathType Container) {
-                    $skillRoots.Add($trimmed)
+        $prevEap = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $env:USERPROFILE = $homeRoot
+            $env:HOME = $homeRoot
+            $env:XDG_CONFIG_HOME = $xdgConfig
+            $outLines = & $pyExe @pyArgs 2>&1
+            $exitCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+            foreach ($k in $prev.Keys) {
+                if ($null -eq $prev[$k]) {
+                    Remove-Item "Env:$k" -ErrorAction SilentlyContinue
+                } else {
+                    Set-Item "Env:$k" $prev[$k]
                 }
             }
         }
+        $joined = ($outLines | ForEach-Object { [string]$_ }) -join "`n"
+        if ($exitCode -ne 0) { throw $joined }
+        if ($AsJson) { return $joined }
+        return ($joined | ConvertFrom-Json)
     }
 
-    $skillsMap = @{}
-    foreach ($root in $skillRoots) {
-        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-        foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory | Sort-Object Name)) {
-            if (Test-Path -LiteralPath (Join-Path $dir.FullName "SKILL.md") -PathType Leaf) {
-                $skillsMap[$dir.Name] = $dir.FullName
-            }
-        }
-    }
-
-    $canonicalDir = Join-Path $xdgConfig "agents"
-    $canonicalContext = Join-Path $canonicalDir "AGENTS.md"
-    $canonicalSkills = Join-Path $canonicalDir "skills"
-    [void](Update-DotfilesMarkdownBlock -TargetPath $canonicalContext -ManagedContent $composedContext -DryRun:$DryRun)
-    $canonicalRes = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir $canonicalSkills -DryRun:$DryRun
-
-    $harnesses = [ordered]@{}
-    foreach ($agent in $selectedAgents) {
-        if ($agent -eq "claude") {
-            $claudeDir = Join-Path $homeRoot ".claude"
-            [void](Update-DotfilesMarkdownBlock -TargetPath (Join-Path $claudeDir "CLAUDE.md") -ManagedContent $composedContext -DryRun:$DryRun)
-            $res = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir (Join-Path $claudeDir "skills") -DryRun:$DryRun
-            $harnesses["claude"] = $res
-        } elseif ($agent -eq "gemini") {
-            $geminiDir = Join-Path $homeRoot ".gemini"
-            [void](Update-DotfilesMarkdownBlock -TargetPath (Join-Path $geminiDir "GEMINI.md") -ManagedContent $composedContext -DryRun:$DryRun)
-            [void](Update-GeminiSkillsJson -GeminiDir $geminiDir -CanonicalSkillsDir $canonicalSkills -HomeRoot $homeRoot -DryRun:$DryRun)
-            $res = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir (Join-Path $geminiDir "skills") -DryRun:$DryRun
-            $harnesses["gemini"] = $res
-        } elseif ($agent -eq "codex") {
-            $codexDir = Join-Path $homeRoot ".codex"
-            [void](Update-DotfilesMarkdownBlock -TargetPath (Join-Path $codexDir "AGENTS.md") -ManagedContent $composedContext -DryRun:$DryRun)
-            $res = Sync-DotfilesSkillTree -SkillsMap $skillsMap -TargetDir (Join-Path $codexDir "skills") -DryRun:$DryRun
-            $harnesses["codex"] = $res
-        }
-    }
-
-    $output = [ordered]@{
-        profile              = $ProfileName
-        overlay_dir          = $OverlayDir
-        canonical_context    = $canonicalContext
-        canonical_skills_dir = $canonicalSkills
-        skills               = @($canonicalRes.synced)
-        agents               = @($selectedAgents)
-        harnesses            = $harnesses
-        dry_run              = [bool]$DryRun
-    }
-
-    if ($AsJson) {
-        return ($output | ConvertTo-Json -Depth 6)
-    }
-    return [pscustomobject]$output
+    $rawAgents = if ($agentsProvided) { $Agents } elseif ($env:DOTFILES_AGENTS) { $env:DOTFILES_AGENTS } else { $null }
+    $fallbackOut = Sync-DotfilesAgentsFallback `
+        -DotfilesDir $DotfilesDir `
+        -HomeRoot $homeRoot `
+        -XdgConfig $xdgConfig `
+        -ProfileName $ProfileName `
+        -OverlayDir $OverlayDir `
+        -RawAgents $rawAgents `
+        -PersistAgents:$agentsProvided `
+        -DryRun:$DryRun
+    if ($AsJson) { return ($fallbackOut | ConvertTo-Json -Depth 6) }
+    return [pscustomobject]$fallbackOut
 }
 
 function Invoke-DotfilesCleanRoom {
@@ -386,27 +378,16 @@ function Invoke-DotfilesCleanRoom {
     )
     $dotfilesRoot = if ($env:DOTFILES_DIR) { $env:DOTFILES_DIR } else { Split-Path -Parent $PSScriptRoot }
     $scriptPath = Join-Path $dotfilesRoot "scripts\cleanroom.py"
-    if (-not $CleanArgs -or $CleanArgs.Count -eq 0) {
-        $CleanArgs = @("test")
-    }
-    $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue
-    if (-not $pyCmd) { $pyCmd = Get-Command python -ErrorAction SilentlyContinue }
-    if ($pyCmd) {
-        & $pyCmd.Source $scriptPath @CleanArgs
-        return
-    }
-    if (Get-Command uv -ErrorAction SilentlyContinue) {
-        & uv run --script $scriptPath @CleanArgs
-        return
-    }
+    if (-not $CleanArgs -or $CleanArgs.Count -eq 0) { $CleanArgs = @("test") }
+    $pyExe = Resolve-DotfilesPython
+    if ($pyExe) { & $pyExe $scriptPath @CleanArgs; return }
+    if (Get-Command uv -ErrorAction SilentlyContinue) { & uv run --script $scriptPath @CleanArgs; return }
     throw "python3, python, or uv is required to run Invoke-DotfilesCleanRoom"
 }
 
 function Get-DotfilesStatus {
     [CmdletBinding()]
-    param(
-        [switch]$AsJson
-    )
+    param([switch]$AsJson)
 
     $dotfilesHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
     $xdgConfig = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $dotfilesHome ".config" }
@@ -442,9 +423,7 @@ function Get-DotfilesStatus {
         skillsCount     = $skillsCount
     }
 
-    if ($AsJson) {
-        return ($status | ConvertTo-Json -Depth 4)
-    }
+    if ($AsJson) { return ($status | ConvertTo-Json -Depth 4) }
     return [pscustomobject]$status
 }
 
@@ -467,27 +446,21 @@ function Test-DotfilesSetup {
         $checks.Add([ordered]@{ name = $Name; status = $Status; detail = $Detail })
     }
 
-    # 1. PowerShell version
     if ($PSVersionTable.PSVersion.Major -ge 7) {
         Add-Check "powershell_version" "pass" ("PowerShell " + $PSVersionTable.PSVersion.ToString())
     } else {
         Add-Check "powershell_version" "warn" ("Windows PowerShell " + $PSVersionTable.PSVersion.ToString() + " (install pwsh 7+ for mise chpwd)")
     }
 
-    # 2. DOTFILES_DIR
     if ($env:DOTFILES_DIR -and (Test-Path -LiteralPath (Join-Path $env:DOTFILES_DIR "powershell\profile.ps1") -PathType Leaf)) {
         Add-Check "dotfiles_dir" "pass" $env:DOTFILES_DIR
     } else {
         Add-Check "dotfiles_dir" "fail" "DOTFILES_DIR missing or invalid"
     }
 
-    # 3. Managed mise & git configs
     $miseCfg = Join-Path $xdgConfig "mise\config.toml"
-    if (Test-Path -LiteralPath $miseCfg -PathType Leaf) {
-        Add-Check "mise_config" "pass" $miseCfg
-    } else {
-        Add-Check "mise_config" "fail" "Missing $miseCfg"
-    }
+    if (Test-Path -LiteralPath $miseCfg -PathType Leaf) { Add-Check "mise_config" "pass" $miseCfg }
+    else { Add-Check "mise_config" "fail" "Missing $miseCfg" }
 
     $gitconfig = Join-Path $homeRoot ".gitconfig"
     if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "config/git/config")) {
@@ -496,13 +469,9 @@ function Test-DotfilesSetup {
         Add-Check "git_include" "fail" "Missing dotfiles include in $gitconfig"
     }
 
-    # 4. Canonical agent context & skills
     $agentsMd = Join-Path $xdgConfig "agents\AGENTS.md"
-    if (Test-Path -LiteralPath $agentsMd -PathType Leaf) {
-        Add-Check "agents_context" "pass" $agentsMd
-    } else {
-        Add-Check "agents_context" "fail" "Missing $agentsMd"
-    }
+    if (Test-Path -LiteralPath $agentsMd -PathType Leaf) { Add-Check "agents_context" "pass" $agentsMd }
+    else { Add-Check "agents_context" "fail" "Missing $agentsMd" }
 
     $agentsSkillsDir = Join-Path $xdgConfig "agents\skills"
     $skillsCount = 0
@@ -517,20 +486,13 @@ function Test-DotfilesSetup {
         Add-Check "agents_skills" "fail" ("Expected >=7 skills in {0} (found {1})" -f $agentsSkillsDir, $skillsCount)
     }
 
-    # 5. mise binary & tasks
     $miseBin = Resolve-MiseBinaryPath
-    if ($miseBin) {
-        Add-Check "mise_binary" "pass" $miseBin
-    } else {
-        Add-Check "mise_binary" "warn" "mise not installed"
-    }
+    if ($miseBin) { Add-Check "mise_binary" "pass" $miseBin }
+    else { Add-Check "mise_binary" "warn" "mise not installed" }
 
-    # 6. Core aliases loaded
     $missingAliases = @()
     foreach ($fn in @("mr", "mh", "ddoc", "dagents", "dclean")) {
-        if (-not (Get-Command $fn -ErrorAction SilentlyContinue)) {
-            $missingAliases += $fn
-        }
+        if (-not (Get-Command $fn -ErrorAction SilentlyContinue)) { $missingAliases += $fn }
     }
     if ($missingAliases.Count -eq 0) {
         Add-Check "aliases" "pass" "mr, mh, ddoc, dagents, dclean loaded"
@@ -538,7 +500,6 @@ function Test-DotfilesSetup {
         Add-Check "aliases" "fail" ("Missing: " + ($missingAliases -join ", "))
     }
 
-    # 7. Corporate CA bundle & proxy hygiene
     if ($env:DOTFILES_CA_BUNDLE) {
         if (Test-Path -LiteralPath $env:DOTFILES_CA_BUNDLE -PathType Leaf) {
             Add-Check "ca_bundle" "pass" $env:DOTFILES_CA_BUNDLE
@@ -570,9 +531,7 @@ function Test-DotfilesSetup {
         checks   = $checks
     }
 
-    if ($AsJson) {
-        return ($result | ConvertTo-Json -Depth 5)
-    }
+    if ($AsJson) { return ($result | ConvertTo-Json -Depth 5) }
 
     foreach ($c in $checks) {
         $tag = $c.status.ToUpper().PadRight(4)
@@ -583,21 +542,6 @@ function Test-DotfilesSetup {
 }
 
 Set-Alias -Name dotfiles-verify-ps -Value Test-DotfilesSetup -Scope Global
-
-function Invoke-PytestIsolated {
-    [CmdletBinding()]
-    param(
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$PytestArgs
-    )
-
-    $basetemp = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-    if (Get-Command uv -ErrorAction SilentlyContinue) {
-        & uv run pytest "--basetemp=$basetemp" @PytestArgs
-    } else {
-        & pytest "--basetemp=$basetemp" @PytestArgs
-    }
-}
 
 function Get-ProxyStatus {
     [ordered]@{

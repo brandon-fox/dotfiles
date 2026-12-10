@@ -23,117 +23,26 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _dotfiles import (  # noqa: E402
+    VALID_PROFILES,
+    resolve_dotfiles_dir,
+    resolve_home,
+    resolve_host_path,
+    resolve_overlay_dir,
+    resolve_profile,
+    resolve_xdg_config,
+)
+
 BEGIN_MD = "<!-- >>> brandon-fox/dotfiles >>> -->"
 END_MD = "<!-- <<< brandon-fox/dotfiles <<< -->"
 VALID_AGENTS = ("claude", "gemini", "codex")
-VALID_PROFILES = ("personal", "work", "devcontainer")
 MANAGED_MARKER_FILE = ".dotfiles-managed.json"
-
-
-def _resolve_host_path(raw: str) -> Path:
-    if sys.platform == "win32" and raw.startswith("/"):
-        if len(raw) >= 2 and raw[1].isalpha() and (len(raw) == 2 or raw[2] == "/"):
-            drive = raw[1].upper()
-            rest = raw[3:] if len(raw) > 2 else ""
-            return Path(f"{drive}:/{rest}")
-    return Path(raw)
-
-
-def resolve_home() -> Path:
-    if sys.platform == "win32":
-        userprofile = os.environ.get("USERPROFILE")
-        if userprofile:
-            return Path(userprofile)
-    home = os.environ.get("HOME")
-    if home:
-        return _resolve_host_path(home)
-    userprofile = os.environ.get("USERPROFILE")
-    if userprofile:
-        return Path(userprofile)
-    return Path.home()
-
-
-def resolve_xdg_config(home_dir: Path) -> Path:
-    raw = os.environ.get("XDG_CONFIG_HOME")
-    if raw:
-        return _resolve_host_path(raw)
-    return home_dir / ".config"
-
-
-def resolve_dotfiles_dir(explicit: str | None = None) -> Path:
-    if explicit:
-        return _resolve_host_path(explicit).resolve()
-    env_dir = os.environ.get("DOTFILES_DIR")
-    if env_dir:
-        cand = _resolve_host_path(env_dir)
-        if cand.is_dir():
-            return cand.resolve()
-    return Path(__file__).resolve().parent.parent
-
-
-def resolve_profile(xdg_config: Path, explicit: str | None = None) -> str:
-    candidate = explicit or os.environ.get("DOTFILES_PROFILE") or ""
-    if not candidate:
-        profile_file = xdg_config / "dotfiles" / "profile"
-        if profile_file.is_file():
-            candidate = profile_file.read_text(encoding="utf-8", errors="replace").strip()
-    if not candidate:
-        if any(
-            os.environ.get(v) for v in ("REMOTE_CONTAINERS", "CODESPACES", "DEVCONTAINER")
-        ) or Path("/.dockerenv").exists():
-            candidate = "devcontainer"
-        else:
-            candidate = "personal"
-    if candidate not in VALID_PROFILES:
-        raise ValueError(f"Invalid profile {candidate!r}; expected one of {VALID_PROFILES}")
-    return candidate
-
-
-def _parse_overlay_assignment(line: str, prefix: str) -> str | None:
-    stripped = line.strip()
-    if not stripped.startswith(prefix) or "=" not in stripped:
-        return None
-    lhs, rhs = stripped.split("=", 1)
-    if lhs.strip() != prefix:
-        return None
-    val = rhs.strip().strip("\"'")
-    return val or None
-
-
-def resolve_overlay_dir(xdg_config: Path, explicit: str | None = None) -> Path | None:
-    if explicit:
-        p = _resolve_host_path(explicit)
-        return p if p.is_dir() else None
-    env_overlay = os.environ.get("DOTFILES_OVERLAY_DIR")
-    if env_overlay:
-        p = _resolve_host_path(env_overlay)
-        if p.is_dir():
-            return p
-
-    local_env = xdg_config / "dotfiles" / "local.env"
-    if local_env.is_file():
-        for line in local_env.read_text(encoding="utf-8", errors="replace").splitlines():
-            stripped = line.strip()
-            if stripped.startswith("export "):
-                val = _parse_overlay_assignment(stripped[7:], "DOTFILES_OVERLAY_DIR")
-                if val:
-                    p = _resolve_host_path(val)
-                    if p.is_dir():
-                        return p
-
-    local_ps1 = xdg_config / "dotfiles" / "local.ps1"
-    if local_ps1.is_file():
-        for line in local_ps1.read_text(encoding="utf-8", errors="replace").splitlines():
-            val = _parse_overlay_assignment(line, "$env:DOTFILES_OVERLAY_DIR")
-            if val:
-                p = _resolve_host_path(val)
-                if p.is_dir():
-                    return p
-
-    default_link = xdg_config / "dotfiles" / "overlay"
-    if default_link.is_dir():
-        return default_link
-    return None
+HARNESS_SPECS: dict[str, tuple[str, str]] = {
+    "claude": (".claude", "CLAUDE.md"),
+    "gemini": (".gemini", "GEMINI.md"),
+    "codex": (".codex", "AGENTS.md"),
+}
 
 
 def parse_agents_spec(raw: str) -> tuple[str, ...]:
@@ -252,7 +161,7 @@ def _expand_skill_root(raw_line: str, home_dir: Path) -> Path:
         return home_dir / line[len("${HOME}/") :]
     if line.startswith("$HOME/"):
         return home_dir / line[len("$HOME/") :]
-    return _resolve_host_path(line)
+    return resolve_host_path(line)
 
 
 def collect_skill_dirs(
@@ -420,43 +329,25 @@ def sync_all(
 
     harness_reports: dict[str, dict[str, object]] = {}
     for agent in agents:
-        if agent == "claude":
-            claude_dir = home_dir / ".claude"
-            upsert_markdown_block(claude_dir / "CLAUDE.md", context_text, dry_run=dry_run)
-            res = sync_skills_dir(
-                skill_map, claude_dir / "skills", force_copy=force_copy, dry_run=dry_run
+        dirname, ctx_name = HARNESS_SPECS[agent]
+        harness_dir = home_dir / dirname
+        ctx_file = harness_dir / ctx_name
+        skills_dir = harness_dir / "skills"
+        upsert_markdown_block(ctx_file, context_text, dry_run=dry_run)
+        report: dict[str, object] = {
+            "context_file": str(ctx_file),
+            "skills_dir": str(skills_dir),
+        }
+        if agent == "gemini":
+            report["skills_json"] = str(
+                upsert_gemini_skills_json(
+                    harness_dir, canonical_skills, home_dir=home_dir, dry_run=dry_run
+                )
             )
-            harness_reports["claude"] = {
-                "context_file": str(claude_dir / "CLAUDE.md"),
-                "skills_dir": str(claude_dir / "skills"),
-                **res,
-            }
-        elif agent == "gemini":
-            gemini_dir = home_dir / ".gemini"
-            upsert_markdown_block(gemini_dir / "GEMINI.md", context_text, dry_run=dry_run)
-            skills_json = upsert_gemini_skills_json(
-                gemini_dir, canonical_skills, home_dir=home_dir, dry_run=dry_run
-            )
-            res = sync_skills_dir(
-                skill_map, gemini_dir / "skills", force_copy=force_copy, dry_run=dry_run
-            )
-            harness_reports["gemini"] = {
-                "context_file": str(gemini_dir / "GEMINI.md"),
-                "skills_json": str(skills_json),
-                "skills_dir": str(gemini_dir / "skills"),
-                **res,
-            }
-        elif agent == "codex":
-            codex_dir = home_dir / ".codex"
-            upsert_markdown_block(codex_dir / "AGENTS.md", context_text, dry_run=dry_run)
-            res = sync_skills_dir(
-                skill_map, codex_dir / "skills", force_copy=force_copy, dry_run=dry_run
-            )
-            harness_reports["codex"] = {
-                "context_file": str(codex_dir / "AGENTS.md"),
-                "skills_dir": str(codex_dir / "skills"),
-                **res,
-            }
+        report.update(
+            sync_skills_dir(skill_map, skills_dir, force_copy=force_copy, dry_run=dry_run)
+        )
+        harness_reports[agent] = report
 
     return {
         "profile": profile,
@@ -511,7 +402,6 @@ def status_report(
 
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
-    # Default to `sync` when bare or option-only (e.g. `mise run sync-agents -- --dry-run`)
     if not raw_argv or raw_argv[0].startswith("-"):
         raw_argv = ["sync", *raw_argv]
 
@@ -553,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "list":
             skills = collect_skill_dirs(dotfiles_dir, xdg_config, overlay_dir, home_dir)
             for name, path in skills.items():
-                print(f"{name}\t{path}")
+                print(f"{name}\t{path.as_posix()}")
         elif args.command == "status":
             agents = resolve_agents(xdg_config, None, persist=False)
             report = status_report(
