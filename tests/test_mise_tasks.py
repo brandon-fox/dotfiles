@@ -178,9 +178,16 @@ def test_pre_push_gate_delegates_and_blocks_on_failure(
     _init_temp_git_repo(repo)
     calls: list[tuple[str, ...]] = []
 
+    def _record(rc: int):
+        def _fn(*a: str, **_k: object) -> int:
+            calls.append(a)
+            return rc
+
+        return _fn
+
     # Without .pre-commit-config.yaml -> uses try-repo for each GATE_HOOK
     monkeypatch.setattr(pre_push, "push_range", lambda: ["--all-files"])
-    monkeypatch.setattr(pre_push, "pre_commit", lambda *a, **k: calls.append(a) or 0)
+    monkeypatch.setattr(pre_push, "pre_commit", _record(0))
     assert pre_push.gate(repo) == []
     assert any("try-repo" in c and "leak-scan" in c for c in calls)
     assert any("try-repo" in c and "noreply-author" in c for c in calls)
@@ -191,7 +198,7 @@ def test_pre_push_gate_delegates_and_blocks_on_failure(
         "repos:\n  - repo: https://github.com/brandon-fox/repo-template\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(pre_push, "pre_commit", lambda *a, **k: calls.append(a) or 1)
+    monkeypatch.setattr(pre_push, "pre_commit", _record(1))
     failed = pre_push.gate(repo)
     assert failed == ["pre-commit (pre-push stage)"]
     assert any("run" in c and "pre-push" in c for c in calls)

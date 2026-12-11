@@ -1,7 +1,7 @@
 name: PR Gate
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] -- no checkout; closes unauthorized external PRs
     types: [opened, reopened, synchronize]
   pull_request:
     types: [opened, reopened, synchronize]
@@ -28,14 +28,19 @@ jobs:
             if (!pr) return;
 
             const actor = (pr.user && pr.user.login) || '';
+            const repoFullName = `${context.repo.owner}/${context.repo.repo}`;
+            const sameRepo = Boolean(
+              pr.head && pr.head.repo && pr.head.repo.full_name === repoFullName
+            );
+            const trustedSameRepoBots = new Set(['dependabot[bot]', 'github-actions[bot]']);
             const extra = (process.env.ALLOWED_ACTORS || '')
               .split(',')
               .map(s => s.trim())
               .filter(Boolean);
             const allowed = new Set(['brandon-fox', ...extra]);
 
-            if (allowed.has(actor)) {
-              core.info(`PR #${pr.number} author '${actor}' is allowlisted.`);
+            if (allowed.has(actor) || (sameRepo && trustedSameRepoBots.has(actor))) {
+              core.info(`PR #${pr.number} author '${actor}' is allowlisted (sameRepo=${sameRepo}).`);
               return;
             }
 
@@ -77,6 +82,14 @@ jobs:
             const pr = context.payload.pull_request;
             if (!pr) return;
 
+            const actor = (pr.user && pr.user.login) || '';
+            const repoFullName = `${context.repo.owner}/${context.repo.repo}`;
+            const sameRepo = Boolean(
+              pr.head && pr.head.repo && pr.head.repo.full_name === repoFullName
+            );
+            const isTrustedSameRepoBot =
+              sameRepo && (actor === 'dependabot[bot]' || actor === 'github-actions[bot]');
+
             const commits = await github.paginate(github.rest.pulls.listCommits, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -84,8 +97,15 @@ jobs:
               per_page: 100,
             });
 
-            const allowedAuthor = '32090240+brandon-fox@users.noreply.github.com';
-            const allowedCommitters = new Set([allowedAuthor, 'noreply@github.com']);
+            const ownerAuthor = '32090240+brandon-fox@users.noreply.github.com';
+            const allowedAuthors = new Set([ownerAuthor]);
+            const allowedCommitters = new Set([ownerAuthor, 'noreply@github.com']);
+            if (isTrustedSameRepoBot) {
+              allowedAuthors.add('49699333+dependabot[bot]@users.noreply.github.com');
+              allowedAuthors.add('41898282+github-actions[bot]@users.noreply.github.com');
+              allowedCommitters.add('49699333+dependabot[bot]@users.noreply.github.com');
+              allowedCommitters.add('41898282+github-actions[bot]@users.noreply.github.com');
+            }
             const conventionalRe = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .+/;
 
             const errors = [];
@@ -96,8 +116,8 @@ jobs:
               const subject = ((item.commit && item.commit.message) || '').split('\n')[0].trim();
               const verified = Boolean(item.commit && item.commit.verification && item.commit.verification.verified);
 
-              if (authorEmail !== allowedAuthor) {
-                errors.push(`${sha}: author email is not ${allowedAuthor}`);
+              if (!allowedAuthors.has(authorEmail)) {
+                errors.push(`${sha}: author email '${authorEmail}' is not allowed`);
               }
               if (!allowedCommitters.has(committerEmail)) {
                 errors.push(`${sha}: committer email is not noreply`);

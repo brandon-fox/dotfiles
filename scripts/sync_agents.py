@@ -22,6 +22,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _dotfiles import (  # noqa: E402
@@ -315,7 +316,7 @@ def sync_all(
     agents: tuple[str, ...],
     force_copy: bool = False,
     dry_run: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     canonical_dir = xdg_config / "agents"
     canonical_context = canonical_dir / "AGENTS.md"
     canonical_skills = canonical_dir / "skills"
@@ -370,7 +371,7 @@ def status_report(
     profile: str,
     overlay_dir: Path | None,
     agents: tuple[str, ...],
-) -> dict[str, object]:
+) -> dict[str, Any]:
     canonical_context = xdg_config / "agents" / "AGENTS.md"
     canonical_skills = xdg_config / "agents" / "skills"
     skill_map = collect_skill_dirs(dotfiles_dir, xdg_config, overlay_dir, home_dir)

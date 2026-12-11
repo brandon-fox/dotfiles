@@ -53,8 +53,8 @@ def test_feature_catalog_guides_and_adrs_complete() -> None:
         assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
         assert f"docs/guides/{guide}" in readme_text
 
-    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-7]-*.md"))
-    assert len(adrs) == 7
+    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-8]-*.md"))
+    assert len(adrs) == 8
     for adr in adrs:
         text = adr.read_text(encoding="utf-8")
         assert "## Context" in text, f"{adr.name} missing ## Context"
@@ -90,3 +90,24 @@ def test_minimalism_and_yagni_guardrails() -> None:
     assert "from _dotfiles import" in conftest_src
     assert "def find_bash(" not in conftest_src
     assert "def find_powershell(" not in conftest_src
+
+
+def test_oss_scanners_and_dependabot_wiring() -> None:
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import check_axioms
+
+    dependabot = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    assert 'package-ecosystem: "uv"' in dependabot
+    assert 'package-ecosystem: "github-actions"' in dependabot
+
+    security_wf = (REPO_ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    for token in ("gitleaks:", "actionlint", "zizmor", "codeql:", "scorecard:"):
+        assert token in security_wf, f"Missing {token} in security.yml"
+    assert "persist-credentials: false" in security_wf
+
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "mypy" in pyproject["tool"]
+    assert (REPO_ROOT / "PSScriptAnalyzerSettings.psd1").is_file()
+    assert check_axioms.validate_axioms(REPO_ROOT) == []

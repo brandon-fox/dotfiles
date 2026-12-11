@@ -25,7 +25,7 @@ function Resolve-DotfilesPython {
                     return $cand.Source
                 }
             } catch {
-                # Ignore Windows App Execution Alias stubs or non-runnable shims.
+                Write-Verbose "Skipping unusable Python candidate '$name': $_"
             } finally {
                 $ErrorActionPreference = $prevEap
             }
