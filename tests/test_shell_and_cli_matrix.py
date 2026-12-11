@@ -6,6 +6,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+import tomllib
 
 import pytest
 
@@ -209,26 +210,115 @@ def test_shell_functions_and_fallback_prompt_behavior(tmp_path: pathlib.Path) ->
     work_repo = tmp_path / "gitrepo"
     work_repo.mkdir()
     subprocess.run(["git", "init", "-b", "main"], cwd=work_repo, check=True, capture_output=True)
-    starship_bin = shutil.which("starship")
     extra_env = {"DOTFILES_PROFILE": "work", "TERM": "xterm-256color"}
-    if starship_bin:
-        starship_dir = str(pathlib.Path(starship_bin).parent)
-        clean_parts = [
-            p for p in _run_bash('printf "%s" "$PATH"', fake_home).stdout.split(":")
-            if p != starship_dir
-        ]
-        extra_env["PATH"] = ":".join(clean_parts)
+    strip_starship = (
+        '_clean_path=""; IFS=:; '
+        'for _p in $PATH; do '
+        '[ -x "$_p/starship" ] || [ -x "$_p/starship.exe" ] || '
+        '_clean_path="${_clean_path:+${_clean_path}:}$_p"; '
+        'done; unset IFS; export PATH="$_clean_path"; '
+    )
 
     prompt_res = _run_bash(
-        f'cd "{to_bash_path(work_repo, BASH_EXE)}" && '
-        f'source "{repo_bash}/shell/prompt.sh" && '
-        'printf "%s|%s\\n" "$(_dotfiles_prompt_tag)" "$(_dotfiles_git_branch)"',
+        strip_starship
+        + f'cd "{to_bash_path(work_repo, BASH_EXE)}" && '
+        + 'unset DOTFILES_PROMPT_PROFILE DOTFILES_PROMPT_TAG && '
+        + f'source "{repo_bash}/shell/prompt.sh" && '
+        + 'printf "%s|%s\\n" "$(_dotfiles_prompt_tag)" "$(_dotfiles_git_branch)"',
         fake_home,
         extra_env=extra_env,
         interactive=True,
     )
     assert prompt_res.returncode == 0, prompt_res.stderr
-    assert "[work] | (main)" in prompt_res.stdout
+    assert "| (main)" in prompt_res.stdout
+    assert "[work]" not in prompt_res.stdout
+
+    prompt_optin_res = _run_bash(
+        strip_starship
+        + f'cd "{to_bash_path(work_repo, BASH_EXE)}" && '
+        + 'export DOTFILES_PROMPT_PROFILE=1 && '
+        + f'source "{repo_bash}/shell/prompt.sh" && '
+        + 'printf "%s|%s\\n" "$(_dotfiles_prompt_tag)" "$(_dotfiles_git_branch)"',
+        fake_home,
+        extra_env=extra_env,
+        interactive=True,
+    )
+    assert prompt_optin_res.returncode == 0, prompt_optin_res.stderr
+    assert "[work] | (main)" in prompt_optin_res.stdout
+
+
+def test_starship_and_mise_defaults_avoid_prompt_and_hook_noise(tmp_path: pathlib.Path) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    repo_bash = to_bash_path(REPO_ROOT, BASH_EXE)
+
+    starship_cfg_path = REPO_ROOT / "config" / "starship" / "starship.toml"
+    starship_cfg = tomllib.loads(starship_cfg_path.read_text(encoding="utf-8"))
+    env_var_cfg = starship_cfg.get("env_var", {})
+    assert "DOTFILES_PROFILE" not in env_var_cfg
+    assert env_var_cfg.get("DOTFILES_PROMPT_TAG", {}).get("variable") == "DOTFILES_PROMPT_TAG"
+
+    starship_bin = shutil.which("starship")
+    if starship_bin:
+        starship_env = {
+            "TERM": "xterm-256color",
+            "STARSHIP_CONFIG": starship_cfg_path.as_posix(),
+            "DOTFILES_PROFILE": "work",
+        }
+        default_prompt = subprocess.run(
+            [starship_bin, "prompt", "--path", str(tmp_path)],
+            env={**isolated_bash_env(fake_home, BASH_EXE), **starship_env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert default_prompt.returncode == 0, default_prompt.stderr
+        assert "work" not in default_prompt.stdout
+
+        optin_prompt = subprocess.run(
+            [starship_bin, "prompt", "--path", str(tmp_path)],
+            env={
+                **isolated_bash_env(fake_home, BASH_EXE),
+                **starship_env,
+                "DOTFILES_PROMPT_TAG": "work",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert optin_prompt.returncode == 0, optin_prompt.stderr
+        assert "work" in optin_prompt.stdout
+
+    mise_cfg_path = REPO_ROOT / "config" / "mise" / "config.toml"
+    mise_cfg = tomllib.loads(mise_cfg_path.read_text(encoding="utf-8"))
+    status_cfg = mise_cfg.get("settings", {}).get("status", {})
+    assert status_cfg.get("show_env") is False
+    assert status_cfg.get("show_tools") is False
+
+    assert 'activate "${_dotfiles_shell}" --quiet' in (
+        REPO_ROOT / "shell" / "mise.sh"
+    ).read_text(encoding="utf-8")
+    assert "activate pwsh --quiet" in (
+        REPO_ROOT / "powershell" / "profile.ps1"
+    ).read_text(encoding="utf-8")
+
+    mise_bin = shutil.which("mise")
+    if mise_bin:
+        mise_probe = _run_bash(
+            f'export DOTFILES_DIR="{repo_bash}" DOTFILES_PROFILE="work" MISE_ENV="work"; '
+            f'export MISE_GLOBAL_CONFIG_FILE="{mise_cfg_path.as_posix()}"; '
+            f'export MISE_CONFIG_DIR="{mise_cfg_path.parent.as_posix()}"; '
+            f'mise trust "{mise_cfg_path.as_posix()}" >/dev/null 2>&1 || true; '
+            f'source "{repo_bash}/shell/env.sh"; '
+            f'source "{repo_bash}/shell/mise.sh"; '
+            '_mise_hook; _mise_hook',
+            fake_home,
+            extra_env={"MISE_TRUSTED_CONFIG_PATHS": str(mise_cfg_path.parent)},
+            interactive=True,
+        )
+        assert mise_probe.returncode == 0, mise_probe.stderr
+        assert "mise +" not in mise_probe.stderr
+        assert "mise -" not in mise_probe.stderr
 
 
 def test_doctor_overlay_and_leak_check_error_modes(tmp_path: pathlib.Path) -> None:

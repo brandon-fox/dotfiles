@@ -13,8 +13,9 @@ $python\
 $mise\
 $character"""
 
-[env_var.DOTFILES_PROFILE]
-variable = "DOTFILES_PROFILE"
+# Opt-in profile badge: set DOTFILES_PROMPT_PROFILE=1 in local.env / local.ps1
+[env_var.DOTFILES_PROMPT_TAG]
+variable = "DOTFILES_PROMPT_TAG"
 format = "[$env_value]($style) "
 style = "bold yellow"
 

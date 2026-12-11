@@ -18,7 +18,7 @@ if [ -n "${_dotfiles_mise_bin}" ]; then
 
   case "$-" in
     *i*)
-      eval "$("${_dotfiles_mise_bin}" activate "${_dotfiles_shell}")"
+      eval "$("${_dotfiles_mise_bin}" activate "${_dotfiles_shell}" --quiet)"
       ;;
     *)
       _dotfiles_shims="${XDG_DATA_HOME:-${HOME}/.local/share}/mise/shims"

@@ -31,3 +31,14 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   Scenario: Feature catalog, guides, and ADRs have valid relative links
     When I validate documentation structure and relative links
     Then features F1 through F8, all guides, and ADRs 0001 through 0008 resolve cleanly
+
+  @live
+  Scenario: Prompt hides profile tag by default and shows it only when opted in
+    Given an isolated temporary home directory
+    When I inspect the fallback and starship prompt configuration for profile "work"
+    Then the prompt hides the profile tag unless DOTFILES_PROMPT_PROFILE=1 is set
+
+  @live
+  Scenario: Mise shell activation suppresses repetitive status chatter
+    When I inspect mise global settings and shell activation hooks
+    Then mise disables status chatter in config.toml and activates hooks quietly

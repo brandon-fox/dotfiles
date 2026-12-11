@@ -11,8 +11,8 @@ includes = ["{{ env.DOTFILES_DIR | default(value=env.HOME | default(value=env.US
 [settings]
 experimental = false
 not_found_auto_install = false
-status.show_env = true
-status.show_tools = true
+status.show_env = false
+status.show_tools = false
 
 [tools]
 uv = "0.13.13"
