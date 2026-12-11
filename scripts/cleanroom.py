@@ -310,6 +310,8 @@ def _run_personal_cleanroom(stage_dir: pathlib.Path, work_root: pathlib.Path) ->
             mise_exe = shutil.which("mise")
             if mise_exe:
                 mise_env = dict(env)
+                mise_env["MISE_CONFIG_DIR"] = str(home_dir / ".config" / "mise")
+                mise_env["MISE_CEILING_PATHS"] = str(work_root)
                 mise_env["MISE_TRUSTED_CONFIG_PATHS"] = os.pathsep.join(
                     (str(stage_dir), str(home_dir / ".config" / "mise"))
                 )
@@ -317,6 +319,7 @@ def _run_personal_cleanroom(stage_dir: pathlib.Path, work_root: pathlib.Path) ->
                 tasks_res = _run_cmd(
                     [bash_exe, "-c", f'source "$HOME/.bashrc" && "{mise_bash}" tasks ls'],
                     env=mise_env,
+                    cwd=home_dir,
                 )
                 has_tasks = (
                     tasks_res.returncode == 0
@@ -578,9 +581,11 @@ def run_container_cleanroom(repo_root: pathlib.Path) -> dict[str, object]:
             }
 
         stage_dir = stage_clean_repo(repo_root, base_tmp / "stage")
+        getuid = getattr(os, "getuid", None)
+        getgid = getattr(os, "getgid", None)
         uid_gid = (
-            f"{os.getuid()}:{os.getgid()}"
-            if hasattr(os, "getuid") and hasattr(os, "getgid")
+            f"{getuid()}:{getgid()}"
+            if callable(getuid) and callable(getgid)
             else "65534:65534"
         )
 
