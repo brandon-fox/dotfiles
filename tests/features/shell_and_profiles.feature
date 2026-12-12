@@ -42,3 +42,9 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   Scenario: Mise shell activation suppresses repetitive status chatter
     When I inspect mise global settings and shell activation hooks
     Then mise disables status chatter in config.toml and activates hooks quietly
+
+  @live
+  Scenario: Interactive zsh loads profile, opt-in prompt tag, and overlay hooks cleanly
+    Given an isolated temporary home directory
+    When I source the installed zshrc interactively with profile "work" and an overlay
+    Then interactive zsh loads the work profile, overlay hooks, and opt-in prompt tag cleanly
