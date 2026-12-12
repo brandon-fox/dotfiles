@@ -54,7 +54,7 @@ On Windows PowerShell:
 
 ## 3. Corporate CA Certificates & Proxy Hygiene
 
-When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export all eight standard CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_NATIVE_TLS`). When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
+When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export all eight standard CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_NATIVE_TLS`), covering `uv` and `pip` automatically. When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
 
 Inspect or temporarily clear proxy variables using:
 

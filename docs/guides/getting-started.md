@@ -45,7 +45,50 @@ Get-DotfilesStatus
 Test-DotfilesSetup -Strict
 ```
 
-## 4. Day-to-Day Workflows (`mise` & Aliases)
+## 4. Python Tooling Setups (`uv` and `pip`)
+
+| Setup | Install Tool | Project Manifest | Run Commands | Corporate TLS Wiring |
+| --- | --- | --- | --- | --- |
+| **`uv`** (default for new repos) | Bundled in base [config/mise/config.toml](../../config/mise/config.toml) | `pyproject.toml` + `uv.lock` | `uv sync && uv run pytest` | `UV_NATIVE_TLS=true` + `SSL_CERT_FILE` |
+| **`pip` + `venv`** | Built into Python 3 (`python -m venv`) | `requirements*.txt` / `pyproject.toml` | `pip install -e ".[dev]"` inside active `.venv` | `PIP_CERT` + `SSL_CERT_FILE` |
+
+For repos with a `pyproject.toml`, `mise run pre-push` ([scripts/pre_push.py](../../scripts/pre_push.py)) uses `uv run` when the repo uses `uv` (`uv.lock` / `[tool.uv]` / `[dependency-groups]`), otherwise the `ruff`, `mypy`, `pytest`, and `behave` found on `PATH` (for example, inside an activated `.venv`).
+
+### `uv` Setup
+```bash
+# Unix / macOS / WSL2 / Git Bash
+uv sync --dev
+uv run pytest -v
+```
+
+```powershell
+# Windows PowerShell (temp-isolated pytest)
+uv sync --dev
+$bt = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+uv run pytest -v --basetemp="$bt"
+```
+
+### Standard `pip` + `venv` Setup
+```bash
+# Unix / macOS / WSL2 / Git Bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt  # or: pip install -e ".[dev]"
+pytest -v
+```
+
+```powershell
+# Windows PowerShell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt  # or: pip install -e ".[dev]"
+$bt = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+pytest -v --basetemp="$bt"
+```
+
+## 5. Day-to-Day Workflows (`mise` & Aliases)
 
 Once `mise` is on `PATH`, global tasks from [tasks.toml](../../tasks.toml) work inside **any** git repository:
 
@@ -63,7 +106,7 @@ mise run bdd           # uv run behave tests/features
 mise run cleanroom-ci  # process clean room verification
 ```
 
-## 5. Customize Without Polluting the Public Repo
+## 6. Customize Without Polluting the Public Repo
 
 Keep machine-local overrides strictly outside the cloned repository:
 - **Shell environment (Unix/Git Bash)**: `~/.config/dotfiles/local.env` (sourced early) and `~/.config/dotfiles/local.sh` (interactive).
@@ -73,7 +116,7 @@ Keep machine-local overrides strictly outside the cloned repository:
 - **Local agent notes**: `~/.config/dotfiles/context.local.md` (see [context.local.md.example](../../templates/context.local.md.example)).
 - **Optional prompt badge & verbose `mise` status**: Set `export DOTFILES_PROMPT_PROFILE=1` in `local.env` (or `$env:DOTFILES_PROMPT_PROFILE = "1"` in `local.ps1`) to show the active profile in your prompt on multi-profile hosts; set `status.show_tools = true` in `~/.config/mise/mise.local.toml` if you want verbose `mise` hook-env output.
 
-## 6. Switching Profiles or Uninstalling Cleanly
+## 7. Switching Profiles or Uninstalling Cleanly
 
 - Change profile persistently with `printf 'work\n' > ~/.config/dotfiles/profile` (or unset `DOTFILES_PROFILE` and re-run `install.sh --profile <name>`), then run `dotfiles-agents sync`.
 - To remove cleanly: delete the `# >>> brandon-fox/dotfiles >>>` block from your shell RC / `$PROFILE`, remove the `[include]` line from `~/.gitconfig`, remove `~/.config/{dotfiles,mise,git/ignore,starship.toml,agents}` as desired, and restore any `.bak` files.

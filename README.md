@@ -41,6 +41,7 @@ cd "$env:USERPROFILE\.dotfiles"
 ### Devcontainers & Corporate Workstations
 - **Devcontainers / Codespaces**: Run `./install.sh --yes`; `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` selects the lightweight `devcontainer` profile automatically.
 - **Corporate Workstations**: Run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate & Clean-Room Guide](docs/guides/corporate-and-cleanroom.md).
+- **Python Setups**: See [Getting Started](docs/guides/getting-started.md) for `uv` and `pip` + `venv` workflows.
 
 ## Global `mise` Tasks (`tasks.toml` & `mise.toml`)
 
