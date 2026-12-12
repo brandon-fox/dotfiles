@@ -3,7 +3,22 @@ set -euo pipefail
 
 DRY_RUN=0
 INSTALL_PATH="${HOME}/.local/bin/mise"
-MISE_INSTALL_URL="${MISE_INSTALL_URL:-https://mise.run}"
+# Pinned release, verified by sha256 (no curl | sh). Bump all four values together
+# from https://github.com/jdx/mise/releases/download/v<version>/SHASUMS256.txt
+MISE_VERSION="2026.12.6"
+MISE_DOWNLOAD_BASE="${MISE_DOWNLOAD_BASE:-https://github.com/jdx/mise/releases/download}"
+
+mise_asset_sha256() {
+  case "$1" in
+    linux-x64) printf '073b574ef96a105ce36b0a7cfd714f5f2030b4da6639a5189e08cf95d32377a8' ;;
+    linux-arm64) printf 'b9feb492d97f0005cb26c6f3be4a7f217cd14937be6d3eae1214254e1cf2a8b6' ;;
+    linux-x64-musl) printf '63f11b397341161da357890df744606eae4734f8adfa9253ffefc6c106590424' ;;
+    linux-arm64-musl) printf 'e32ee2b14b1576ec934e1faf711b087f2a38b85404cf47cda388bc5d22948986' ;;
+    macos-x64) printf '048b6f7858c66efc1d862911045a2df51dfaa2f2b13f8fbdb7ddf5af7506a9d9' ;;
+    macos-arm64) printf '6d227bb105a16b01d4a60b3c91c2a9e65787657dbefb30c5569b66548d064e51' ;;
+    *) return 1 ;;
+  esac
+}
 
 for arg in "$@"; do
   case "$arg" in
@@ -37,9 +52,38 @@ if [ -n "${CURL_CA_BUNDLE:-${SSL_CERT_FILE:-}}" ]; then
   fi
 fi
 
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  *)
+    printf 'Unsupported OS for dotfiles-mise-bootstrap: %s\n' "$(uname -s)" >&2
+    exit 1
+    ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=x64 ;;
+  aarch64|arm64) arch=arm64 ;;
+  *)
+    printf 'Unsupported CPU for dotfiles-mise-bootstrap: %s\n' "$(uname -m)" >&2
+    exit 1
+    ;;
+esac
+target="${os}-${arch}"
+if [ "$os" = linux ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; }; then
+  target="${target}-musl"
+fi
+expected_sha="$(mise_asset_sha256 "$target")" || {
+  printf 'No pinned mise checksum for %s\n' "$target" >&2
+  exit 1
+}
+asset="mise-v${MISE_VERSION}-${target}.tar.gz"
+url="${MISE_DOWNLOAD_BASE}/v${MISE_VERSION}/${asset}"
+
 if [ "$DRY_RUN" -eq 1 ]; then
   printf '[dry-run] mkdir -p "%s"\n' "$(dirname "$INSTALL_PATH")"
-  printf '[dry-run] MISE_INSTALL_PATH="%s" curl %s "%s" | sh\n' "$INSTALL_PATH" "${curl_args[*]}" "$MISE_INSTALL_URL"
+  printf '[dry-run] curl %s -o "%s" "%s"\n' "${curl_args[*]}" "$asset" "$url"
+  printf '[dry-run] verify sha256 %s\n' "$expected_sha"
+  printf '[dry-run] install mise/bin/mise -> "%s"\n' "$INSTALL_PATH"
   exit 0
 fi
 
@@ -52,15 +96,34 @@ EOF
   exit 1
 fi
 
-mkdir -p "$(dirname "$INSTALL_PATH")"
-if ! MISE_INSTALL_PATH="$INSTALL_PATH" curl "${curl_args[@]}" "$MISE_INSTALL_URL" | sh; then
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+
+if ! curl "${curl_args[@]}" -o "${work_dir}/${asset}" "$url"; then
   cat >&2 <<EOF
-Failed to download mise from ${MISE_INSTALL_URL}.
+Failed to download mise from ${url}.
 If outbound downloads are blocked by a corporate proxy/firewall:
-  1. Set DOTFILES_CA_BUNDLE / HTTPS_PROXY / MISE_INSTALL_URL to an internal mirror, or
+  1. Set DOTFILES_CA_BUNDLE / HTTPS_PROXY, or MISE_DOWNLOAD_BASE to an internal mirror, or
   2. Place the pre-approved mise binary at ${INSTALL_PATH}.
 EOF
   exit 1
 fi
 
-printf 'Installed mise to %s\n' "$INSTALL_PATH"
+actual_sha="$(sha256_of "${work_dir}/${asset}")"
+if [ "$actual_sha" != "$expected_sha" ]; then
+  printf 'sha256 mismatch for %s: expected %s, got %s\n' "$asset" "$expected_sha" "$actual_sha" >&2
+  exit 1
+fi
+
+tar -xzf "${work_dir}/${asset}" -C "$work_dir"
+mkdir -p "$(dirname "$INSTALL_PATH")"
+install -m 0755 "${work_dir}/mise/bin/mise" "$INSTALL_PATH"
+printf 'Installed mise %s to %s\n' "$MISE_VERSION" "$INSTALL_PATH"
