@@ -2,7 +2,7 @@
 # Lightweight UX tools; avoid heavy language runtime rebuilds inside containers.
 
 [tools]
-ripgrep = "latest"
-fd = "latest"
-jq = "latest"
-starship = "latest"
+ripgrep = "16.0.0"
+fd = "10.5.2"
+jq = "1.8.2"
+starship = "1.28.0"
