@@ -4,4 +4,4 @@
 
 [tools]
 python = "3.12"
-ruff = "latest"
+ruff = "0.17.7"
