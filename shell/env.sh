@@ -92,6 +92,12 @@ if [ "${DOTFILES_PROFILE}" != "${_dotfiles_prev_profile}" ] && [ -r "${DOTFILES_
 fi
 unset _dotfiles_local_env _dotfiles_prev_profile
 
+# Optional prompt profile tag (opt-in via DOTFILES_PROMPT_PROFILE=1 for multi-profile hosts)
+case "${DOTFILES_PROMPT_PROFILE:-}" in
+  1|true|yes|on) export DOTFILES_PROMPT_TAG="${DOTFILES_PROFILE}" ;;
+  *) unset DOTFILES_PROMPT_TAG ;;
+esac
+
 # Resolve private overlay directory (optional, optional leak-scan terms, outside public repo)
 export DOTFILES_OVERLAY_DIR="${DOTFILES_OVERLAY_DIR:-${XDG_CONFIG_HOME}/dotfiles/overlay}"
 if [ -r "${DOTFILES_OVERLAY_DIR}/env.sh" ]; then

@@ -71,6 +71,7 @@ Keep machine-local overrides strictly outside the cloned repository:
 - **Local `mise` tools**: `~/.config/mise/mise.local.toml`.
 - **Local git identity & signing key**: `~/.config/git/config.local` (included by [config/git/config](../../config/git/config)).
 - **Local agent notes**: `~/.config/dotfiles/context.local.md` (see [context.local.md.example](../../templates/context.local.md.example)).
+- **Optional prompt badge & verbose `mise` status**: Set `export DOTFILES_PROMPT_PROFILE=1` in `local.env` (or `$env:DOTFILES_PROMPT_PROFILE = "1"` in `local.ps1`) to show the active profile in your prompt on multi-profile hosts; set `status.show_tools = true` in `~/.config/mise/mise.local.toml` if you want verbose `mise` hook-env output.
 
 ## 6. Switching Profiles or Uninstalling Cleanly
 

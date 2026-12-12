@@ -25,8 +25,12 @@ else
 
   _dotfiles_prompt_tag() {
     _tag=""
-    case "${DOTFILES_PROFILE:-personal}" in
-      work|devcontainer) _tag="[${DOTFILES_PROFILE}] " ;;
+    case "${DOTFILES_PROMPT_PROFILE:-}" in
+      1|true|yes|on)
+        if [ -n "${DOTFILES_PROFILE:-}" ]; then
+          _tag="[${DOTFILES_PROFILE}] "
+        fi
+        ;;
     esac
     printf '%s' "$_tag"
     unset _tag

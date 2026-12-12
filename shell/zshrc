@@ -19,6 +19,10 @@ if command -v dotfiles_path_prepend >/dev/null 2>&1; then
   dotfiles_path_prepend "${DOTFILES_DIR}/bin"
   dotfiles_path_prepend "${HOME}/.local/bin"
 fi
+if [ -n "${__MISE_ZSH_ACTIVATE_PATH:-}" ]; then
+  # shellcheck disable=SC2034
+  __MISE_ZSH_ACTIVATE_PATH="$PATH"
+fi
 
 case "$-" in
   *i*) ;;

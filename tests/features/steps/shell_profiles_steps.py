@@ -170,3 +170,93 @@ def step_assert_docs_complete(context) -> None:
         assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
     adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-8]-*.md"))
     assert len(adrs) == 8
+
+
+@when('I inspect the fallback and starship prompt configuration for profile "{profile}"')
+def step_inspect_prompt_config(context, profile: str) -> None:
+    bash_exe = find_bash()
+    assert bash_exe is not None
+    repo_bash = to_bash_path(REPO_ROOT, bash_exe)
+
+    strip_starship = (
+        '_clean_path=""; IFS=:; '
+        'for _p in $PATH; do '
+        '[ -x "$_p/starship" ] || [ -x "$_p/starship.exe" ] || '
+        '_clean_path="${_clean_path:+${_clean_path}:}$_p"; '
+        'done; unset IFS; export PATH="$_clean_path"; '
+    )
+    default_cmd = (
+        strip_starship
+        + 'unset DOTFILES_PROMPT_PROFILE DOTFILES_PROMPT_TAG; '
+        + f'export DOTFILES_PROFILE="{profile}" TERM="xterm-256color"; '
+        + f'source "{repo_bash}/shell/env.sh"; '
+        + f'source "{repo_bash}/shell/prompt.sh"; '
+        + 'printf "TAG=[%s]\\nENV_TAG=[%s]\\n" '
+        + '"$(_dotfiles_prompt_tag)" "${DOTFILES_PROMPT_TAG:-}"'
+    )
+    optin_cmd = (
+        strip_starship
+        + f'export DOTFILES_PROFILE="{profile}" DOTFILES_PROMPT_PROFILE=1 TERM="xterm-256color"; '
+        + f'source "{repo_bash}/shell/env.sh"; '
+        + f'source "{repo_bash}/shell/prompt.sh"; '
+        + 'printf "TAG=[%s]\\nENV_TAG=[%s]\\n" '
+        + '"$(_dotfiles_prompt_tag)" "${DOTFILES_PROMPT_TAG:-}"'
+    )
+    env_default = isolated_bash_env(context.home_dir, bash_exe)
+    env_optin = isolated_bash_env(context.home_dir, bash_exe)
+    context.prompt_default_res = subprocess.run(
+        [bash_exe, "-i", "-c", default_cmd],
+        env=env_default,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    context.prompt_optin_res = subprocess.run(
+        [bash_exe, "-i", "-c", optin_cmd],
+        env=env_optin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    context.starship_cfg = tomllib.loads(
+        (REPO_ROOT / "config" / "starship" / "starship.toml").read_text(encoding="utf-8")
+    )
+    context.prompt_profile_name = profile
+
+
+@then("the prompt hides the profile tag unless DOTFILES_PROMPT_PROFILE=1 is set")
+def step_assert_prompt_opt_in(context) -> None:
+    assert context.prompt_default_res.returncode == 0, context.prompt_default_res.stderr
+    assert context.prompt_optin_res.returncode == 0, context.prompt_optin_res.stderr
+    def_out = context.prompt_default_res.stdout
+    opt_out = context.prompt_optin_res.stdout
+    assert "TAG=[]" in def_out, def_out
+    assert "ENV_TAG=[]" in def_out, def_out
+    expected = context.prompt_profile_name
+    assert f"TAG=[[{expected}] ]" in opt_out, opt_out
+    assert f"ENV_TAG=[{expected}]" in opt_out, opt_out
+
+    env_vars = context.starship_cfg.get("env_var", {})
+    assert "DOTFILES_PROFILE" not in env_vars, env_vars
+    assert "DOTFILES_PROMPT_TAG" in env_vars, env_vars
+    assert env_vars["DOTFILES_PROMPT_TAG"].get("variable") == "DOTFILES_PROMPT_TAG"
+
+
+@when("I inspect mise global settings and shell activation hooks")
+def step_inspect_mise_activation(context) -> None:
+    context.mise_cfg = tomllib.loads(
+        (REPO_ROOT / "config" / "mise" / "config.toml").read_text(encoding="utf-8")
+    )
+    context.mise_sh = (REPO_ROOT / "shell" / "mise.sh").read_text(encoding="utf-8")
+    context.zshrc = (REPO_ROOT / "shell" / "zshrc").read_text(encoding="utf-8")
+    context.ps_profile = (REPO_ROOT / "powershell" / "profile.ps1").read_text(encoding="utf-8")
+
+
+@then("mise disables status chatter in config.toml and activates hooks quietly")
+def step_assert_mise_quiet(context) -> None:
+    status = context.mise_cfg.get("settings", {}).get("status", {})
+    assert status.get("show_env") is False, status
+    assert status.get("show_tools") is False, status
+    assert 'activate "${_dotfiles_shell}" --quiet' in context.mise_sh
+    assert "activate pwsh --quiet" in context.ps_profile
+    assert '__MISE_ZSH_ACTIVATE_PATH="$PATH"' in context.zshrc

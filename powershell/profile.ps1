@@ -48,6 +48,12 @@ if (Test-Path -LiteralPath $localPs1 -PathType Leaf) {
     . $localPs1
 }
 
+if ($env:DOTFILES_PROMPT_PROFILE -match '^(1|true|yes|on)$') {
+    $env:DOTFILES_PROMPT_TAG = $env:DOTFILES_PROFILE
+} else {
+    Remove-Item Env:DOTFILES_PROMPT_TAG -ErrorAction SilentlyContinue
+}
+
 # Resolve overlay directory and optional leak-scan terms
 if (-not $env:DOTFILES_OVERLAY_DIR) {
     $env:DOTFILES_OVERLAY_DIR = Join-Path $xdgConfig "dotfiles\overlay"
@@ -83,7 +89,7 @@ if ($miseCmd) {
         $env:MISE_PWSH_CHPWD_WARNING = "0"
     }
     try {
-        $miseHook = (& $miseCmd.Source activate pwsh 2>$null) -join "`n"
+        $miseHook = (& $miseCmd.Source activate pwsh --quiet 2>$null) -join "`n"
         if ($miseHook) {
             Invoke-Expression $miseHook
         }
