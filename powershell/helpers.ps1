@@ -395,6 +395,7 @@ function Get-DotfilesStatus {
     $misePath = Resolve-MiseBinaryPath
     $gitCmd = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $uvCmd = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pipenvCmd = Get-Command pipenv -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
     $agentsMd = Join-Path $xdgConfig "agents\AGENTS.md"
     $agentsSkillsDir = Join-Path $xdgConfig "agents\skills"
@@ -419,6 +420,7 @@ function Get-DotfilesStatus {
         misePath        = $misePath
         gitPath         = if ($gitCmd) { $gitCmd.Source } else { $null }
         uvPath          = if ($uvCmd) { $uvCmd.Source } else { $null }
+        pipenvPath      = if ($pipenvCmd) { $pipenvCmd.Source } else { $null }
         agentsContextOk = [bool](Test-Path -LiteralPath $agentsMd -PathType Leaf)
         skillsCount     = $skillsCount
     }

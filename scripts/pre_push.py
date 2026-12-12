@@ -141,9 +141,20 @@ def _uses_uv(root: Path, pyproject_text: str) -> bool:
     )
 
 
-def _run_python_tool(uses_uv: bool, args: tuple[str, ...]) -> int:
+def _uses_pipenv(root: Path) -> bool:
+    return (root / "Pipfile").is_file() or (root / "Pipfile.lock").is_file()
+
+
+def _run_python_tool(
+    uses_uv: bool,
+    args: tuple[str, ...],
+    *,
+    uses_pipenv: bool = False,
+) -> int:
     if uses_uv and shutil.which("uv"):
         return run("uv", "run", *args)
+    if uses_pipenv and shutil.which("pipenv"):
+        return run("pipenv", "run", *args)
     tool = args[0]
     if shutil.which(tool):
         return run(*args)
@@ -152,24 +163,32 @@ def _run_python_tool(uses_uv: bool, args: tuple[str, ...]) -> int:
 
 def python_checks(root: Path) -> list[str]:
     pyproject = root / "pyproject.toml"
-    if not pyproject.is_file():
+    pipfile = root / "Pipfile"
+    pipfile_lock = root / "Pipfile.lock"
+    if not pyproject.is_file() and not pipfile.is_file() and not pipfile_lock.is_file():
         return []
-    text = pyproject.read_text(encoding="utf-8")
+    text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else ""
+    pipfile_text = pipfile.read_text(encoding="utf-8") if pipfile.is_file() else ""
     uses_uv = _uses_uv(root, text)
+    uses_pipenv = not uses_uv and _uses_pipenv(root)
     behave_used, behave_args = _behave_spec(root)
     failed = []
     optional = (
-        ("ruff", "ruff" in text, ("ruff", "check", ".")),
-        ("mypy", "[tool.mypy]" in text or (root / "mypy.ini").is_file(), ("mypy", ".")),
+        ("ruff", "ruff" in text or "ruff" in pipfile_text, ("ruff", "check", ".")),
+        (
+            "mypy",
+            "[tool.mypy]" in text or (root / "mypy.ini").is_file() or "mypy" in pipfile_text,
+            ("mypy", "."),
+        ),
         (
             "pytest",
-            (root / "tests").is_dir() or "[tool.pytest" in text,
+            (root / "tests").is_dir() or "[tool.pytest" in text or "pytest" in pipfile_text,
             _pytest_args(),
         ),
         ("behave", behave_used, behave_args),
     )
     for name, used, args in optional:
-        if used and _run_python_tool(uses_uv, args):
+        if used and _run_python_tool(uses_uv, args, uses_pipenv=uses_pipenv):
             failed.append(name)
     return failed
 

@@ -5,3 +5,4 @@
 [tools]
 python = "3.12"
 ruff = "latest"
+"pipx:pipenv" = "latest"

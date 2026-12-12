@@ -61,3 +61,9 @@ Feature: dotfiles mise tasks
     Given a temporary repo with no .pre-commit-config.yaml
     When I run pre_push with a failing gate hook
     Then pre_push exits non-zero reporting the failed hook
+
+  @mocked
+  Scenario: pre-push detects Pipfile projects and runs Python checks via pipenv
+    Given a temporary repo with a Pipfile referencing ruff and pytest
+    When I run pre_push python_checks with pipenv available
+    Then pre_push invokes pipenv run for ruff and pytest

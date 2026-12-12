@@ -108,6 +108,11 @@ if command -v uv >/dev/null 2>&1; then
   uv_path="$(command -v uv)"
 fi
 
+pipenv_path=""
+if command -v pipenv >/dev/null 2>&1; then
+  pipenv_path="$(command -v pipenv)"
+fi
+
 skills_ok=true
 if [ -n "$python_path" ] && [ -r "${DOTFILES_DIR}/scripts/check_skills.py" ]; then
   if ! (cd "${DOTFILES_DIR}" && "$python_path" scripts/check_skills.py >/dev/null 2>&1); then
@@ -157,6 +162,7 @@ if [ "$JSON_OUT" -eq 1 ]; then
   printf '  "git_email": "%s",\n' "$(json_escape "$git_email")"
   printf '  "python_path": "%s",\n' "$(json_escape "$python_path")"
   printf '  "uv_path": "%s",\n' "$(json_escape "$uv_path")"
+  printf '  "pipenv_path": "%s",\n' "$(json_escape "$pipenv_path")"
   printf '  "skills_ok": %s,\n' "$skills_ok"
   printf '  "agents_context_ok": %s,\n' "$agents_context_ok"
   printf '  "skills_count": %d,\n' "$skills_count"
@@ -175,6 +181,7 @@ else
   printf '  git              : %s (%s)\n' "${git_path:-<missing>}" "${git_email:-<no email>}"
   printf '  python           : %s\n' "${python_path:-<not found>}"
   printf '  uv               : %s\n' "${uv_path:-<not found>}"
+  printf '  pipenv           : %s\n' "${pipenv_path:-<not found>}"
   printf '  skills_ok        : %s (synced=%d)\n' "$skills_ok" "$skills_count"
   printf '  agents_context   : %s\n' "$agents_context_ok"
   printf '  warnings=%d errors=%d\n' "$warnings" "$errors"

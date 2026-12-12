@@ -18,7 +18,7 @@ This file defines default engineering practices loaded into `${XDG_CONFIG_HOME}/
 ## Language & Platform Conventions
 
 ### Python
-- Prefer `uv` (`uv run`, `uv sync`) for dependency and environment management.
+- Prefer `uv` (`uv run`, `uv sync`) for new projects; respect `pipenv` (`Pipfile` / `pipenv run`) or `pip` (`requirements*.txt` / `venv`) in existing repositories, as well as repository `mise` tasks or `Makefile` targets.
 - Write cross-platform helper runners as single-file PEP 723 scripts (`# /// script` with `requires-python = ">=3.9"` and Python stdlib only) invoked via `uv run --script`.
 - Enforce `ruff` formatting/linting, `mypy` when configured in the project, `pytest` (pass `--basetemp` inside `%TEMP%` on Windows), and `behave` for Gherkin `.feature` suites.
 

@@ -343,3 +343,51 @@ def step_run_pre_push_failing(context) -> None:
 @then("pre_push exits non-zero reporting the failed hook")
 def step_pre_push_failed(context) -> None:
     assert context.pre_push_rc == 1
+
+
+@given("a temporary repo with a Pipfile referencing ruff and pytest")
+def step_repo_with_pipfile(context) -> None:
+    context.repo = pathlib.Path(context._tmpdir.name) / "pipenv_repo"
+    _init_repo(context.repo)
+    (context.repo / "tests").mkdir()
+    (context.repo / "Pipfile").write_text(
+        '[dev-packages]\nruff = "*"\npytest = "*"\n',
+        encoding="utf-8",
+    )
+
+
+@when("I run pre_push python_checks with pipenv available")
+def step_run_python_checks_pipenv(context) -> None:
+    calls: list[tuple[str, ...]] = []
+    orig_which = pre_push.shutil.which
+    orig_run = pre_push.run
+
+    def _fake_which(cmd: str) -> str | None:
+        if cmd == "pipenv":
+            return "/usr/local/bin/pipenv"
+        if cmd == "uv":
+            return None
+        return orig_which(cmd)
+
+    def _fake_run(*args: str, **_kwargs: object) -> int:
+        calls.append(args)
+        return 0
+
+    try:
+        pre_push.shutil.which = _fake_which  # type: ignore[assignment]
+        pre_push.run = _fake_run
+        context.python_check_failures = pre_push.python_checks(context.repo)
+        context.python_check_calls = calls
+    finally:
+        pre_push.shutil.which = orig_which
+        pre_push.run = orig_run
+
+
+@then("pre_push invokes pipenv run for ruff and pytest")
+def step_assert_pipenv_invoked(context) -> None:
+    assert context.python_check_failures == []
+    assert ("pipenv", "run", "ruff", "check", ".") in context.python_check_calls
+    assert any(
+        len(c) >= 3 and c[:3] == ("pipenv", "run", "pytest")
+        for c in context.python_check_calls
+    )

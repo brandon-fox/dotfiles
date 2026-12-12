@@ -81,6 +81,20 @@ def test_minimalism_and_yagni_guardrails() -> None:
     assert base_tools.isdisjoint(work_tools)
     assert base_tools.isdisjoint(devc_tools)
     assert base_tools.isdisjoint(pers_tools)
+    assert "pipx:pipenv" in pers_tools
+    assert "pipx:pipenv" in work_tools
+
+    makefile_path = REPO_ROOT / "Makefile"
+    assert makefile_path.is_file()
+    makefile_text = makefile_path.read_text(encoding="utf-8")
+    for target in ("help:", "dry-run:", "install:", "doctor:", "verify:", "lint:", "test:", "bdd:"):
+        assert target in makefile_text, f"Makefile missing {target}"
+
+    getting_started = (REPO_ROOT / "docs" / "guides" / "getting-started.md").read_text(
+        encoding="utf-8"
+    )
+    for token in ("`pip`", "`uv`", "`pipenv`", "`make`", "`mise`"):
+        assert token in getting_started, f"getting-started.md missing {token}"
 
     pre_push_src = (REPO_ROOT / "scripts" / "pre_push.py").read_text(encoding="utf-8")
     assert "from _dotfiles import" in pre_push_src

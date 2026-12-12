@@ -237,3 +237,61 @@ def test_live_mise_tasks_ls_when_mise_installed() -> None:
     assert proc.returncode == 0, proc.stderr
     for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"):
         assert name in proc.stdout
+
+
+def test_pre_push_detects_pipenv_and_pip_fallback(tmp_path: pathlib.Path, monkeypatch) -> None:
+    # 1. Pipfile-only repo delegates via `pipenv run`
+    pipenv_repo = tmp_path / "pipenv_only"
+    (pipenv_repo / "tests").mkdir(parents=True)
+    (pipenv_repo / "Pipfile").write_text(
+        '[dev-packages]\nruff = "*"\nmypy = "*"\npytest = "*"\n',
+        encoding="utf-8",
+    )
+    calls: list[tuple[str, ...]] = []
+
+    def _fake_run(*args: str, **_k: object) -> int:
+        calls.append(args)
+        return 0
+
+    monkeypatch.setattr(
+        pre_push.shutil,
+        "which",
+        lambda cmd: f"/usr/bin/{cmd}" if cmd in {"pipenv", "ruff", "mypy", "pytest"} else None,
+    )
+    monkeypatch.setattr(pre_push, "run", _fake_run)
+    assert pre_push.python_checks(pipenv_repo) == []
+    assert ("pipenv", "run", "ruff", "check", ".") in calls
+    assert ("pipenv", "run", "mypy", ".") in calls
+    assert any(c[:3] == ("pipenv", "run", "pytest") for c in calls)
+
+    # 2. Dual uv.lock + Pipfile prefers `uv run` when `uv` is available
+    calls.clear()
+    dual_repo = tmp_path / "dual_uv_pipenv"
+    (dual_repo / "tests").mkdir(parents=True)
+    (dual_repo / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    (dual_repo / "uv.lock").write_text("", encoding="utf-8")
+    (dual_repo / "Pipfile").write_text('[dev-packages]\npytest = "*"\n', encoding="utf-8")
+    monkeypatch.setattr(
+        pre_push.shutil,
+        "which",
+        lambda cmd: f"/usr/bin/{cmd}" if cmd in {"uv", "pipenv", "pytest"} else None,
+    )
+    assert pre_push.python_checks(dual_repo) == []
+    assert any(c[:3] == ("uv", "run", "pytest") for c in calls)
+    assert not any(c[0] == "pipenv" for c in calls)
+
+    # 3. Plain pip / venv repo runs direct tool commands from PATH
+    calls.clear()
+    pip_repo = tmp_path / "plain_pip"
+    (pip_repo / "tests").mkdir(parents=True)
+    (pip_repo / "pyproject.toml").write_text(
+        '[project]\nname = "x"\n[tool.pytest.ini_options]\ntestpaths = ["tests"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        pre_push.shutil,
+        "which",
+        lambda cmd: f"/venv/bin/{cmd}" if cmd == "pytest" else None,
+    )
+    assert pre_push.python_checks(pip_repo) == []
+    assert any(c[0] == "pytest" for c in calls)
