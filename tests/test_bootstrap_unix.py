@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
+import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -226,6 +229,51 @@ def test_mise_bootstrap_dry_run(tmp_path: pathlib.Path) -> None:
     res = _run_bash(f'"{repo_bash}/bin/dotfiles-mise-bootstrap" --dry-run', fake_home)
     assert res.returncode == 0, res.stderr
     assert "[dry-run]" in res.stdout or "mise already installed" in res.stdout
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="pinned mise assets cover Linux and macOS only",
+)
+def test_mise_bootstrap_rejects_corrupt_archive(tmp_path: pathlib.Path) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    mirror = tmp_path / "mirror"
+    work_tmp = tmp_path / "tmp"
+    work_tmp.mkdir()
+    script = REPO_ROOT / "bin" / "dotfiles-mise-bootstrap"
+    match = re.search(r'^MISE_VERSION="([^"]+)"$', script.read_text(encoding="utf-8"), re.M)
+    assert match is not None
+    version = match.group(1)
+    (mirror / f"v{version}").mkdir(parents=True)
+    for target in (
+        "linux-x64",
+        "linux-arm64",
+        "linux-x64-musl",
+        "linux-arm64-musl",
+        "macos-x64",
+        "macos-arm64",
+    ):
+        (mirror / f"v{version}" / f"mise-v{version}-{target}.tar.gz").write_bytes(b"corrupt")
+    # Hide any mise already on PATH so the script reaches the download step.
+    path_dirs = [
+        d
+        for d in os.environ.get("PATH", "").split(os.pathsep)
+        if d and not (pathlib.Path(d) / "mise").exists()
+    ]
+    res = _run_bash(
+        f'"{to_bash_path(REPO_ROOT, BASH_EXE)}/bin/dotfiles-mise-bootstrap"',
+        fake_home,
+        extra_env={
+            "PATH": os.pathsep.join(path_dirs),
+            "MISE_DOWNLOAD_BASE": mirror.as_uri(),
+            "TMPDIR": str(work_tmp),
+        },
+    )
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "sha256 mismatch" in res.stderr
+    assert not (fake_home / ".local" / "bin" / "mise").exists()
+    assert list(work_tmp.iterdir()) == []
 
 
 @pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh not installed on host")
