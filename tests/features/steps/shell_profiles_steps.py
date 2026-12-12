@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -260,3 +261,90 @@ def step_assert_mise_quiet(context) -> None:
     assert 'activate "${_dotfiles_shell}" --quiet' in context.mise_sh
     assert "activate pwsh --quiet" in context.ps_profile
     assert '__MISE_ZSH_ACTIVATE_PATH="$PATH"' in context.zshrc
+
+
+@when('I source the installed zshrc interactively with profile "{profile}" and an overlay')
+def step_source_interactive_zsh(context, profile: str) -> None:
+    zsh_exe = shutil.which("zsh")
+    if zsh_exe is None:
+        context.scenario.skip("zsh not installed on host")
+        return
+
+    bash_exe = find_bash()
+    assert bash_exe is not None
+    repo_bash = to_bash_path(REPO_ROOT, bash_exe)
+
+    overlay_dir = context.home_dir.parent / "zsh_bdd_overlay"
+    overlay_dir.mkdir(parents=True, exist_ok=True)
+    (overlay_dir / "zshrc").write_text('export ZSH_BDD_OVERLAY="loaded"\n', encoding="utf-8")
+    overlay_posix = to_bash_path(overlay_dir, bash_exe)
+
+    inst = subprocess.run(
+        [
+            bash_exe,
+            "-c",
+            f'"{repo_bash}/install.sh" --profile {profile} '
+            f'--overlay "{overlay_posix}" --skip-mise --yes',
+        ],
+        env=isolated_bash_env(context.home_dir, bash_exe),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst.returncode == 0, inst.stderr
+
+    strip_starship_zsh = (
+        "_clean_path=(); "
+        "for _p in $path; do "
+        '[[ -x "$_p/starship" || -x "$_p/starship.exe" ]] || _clean_path+=("$_p"); '
+        "done; "
+        "path=($_clean_path); "
+    )
+    zsh_env = isolated_bash_env(context.home_dir, zsh_exe)
+    zsh_env["TERM"] = "xterm-256color"
+
+    default_probe = (
+        strip_starship_zsh
+        + "unset DOTFILES_PROMPT_PROFILE DOTFILES_PROMPT_TAG; "
+        + 'source "$HOME/.zshrc"; '
+        + 'printf "PROFILE=%s\\nOV=%s\\nTAG=[%s]\\n" '
+        + '"$DOTFILES_PROFILE" "${ZSH_BDD_OVERLAY:-}" "$(_dotfiles_prompt_tag)"'
+    )
+    optin_probe = (
+        strip_starship_zsh
+        + "export DOTFILES_PROMPT_PROFILE=1; "
+        + 'source "$HOME/.zshrc"; '
+        + 'printf "OPT_TAG=[%s]\\nENV_TAG=[%s]\\n" '
+        + '"$(_dotfiles_prompt_tag)" "${DOTFILES_PROMPT_TAG:-}"'
+    )
+    context.zsh_default_res = subprocess.run(
+        [zsh_exe, "-i", "-c", default_probe],
+        env=zsh_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    context.zsh_optin_res = subprocess.run(
+        [zsh_exe, "-i", "-c", optin_probe],
+        env=zsh_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    context.zsh_expected_profile = profile
+
+
+@then("interactive zsh loads the work profile, overlay hooks, and opt-in prompt tag cleanly")
+def step_assert_interactive_zsh(context) -> None:
+    if shutil.which("zsh") is None:
+        return
+    assert context.zsh_default_res.returncode == 0, context.zsh_default_res.stderr
+    assert context.zsh_optin_res.returncode == 0, context.zsh_optin_res.stderr
+    def_out = context.zsh_default_res.stdout
+    opt_out = context.zsh_optin_res.stdout
+    prof = context.zsh_expected_profile
+    assert f"PROFILE={prof}" in def_out, def_out
+    assert "OV=loaded" in def_out, def_out
+    assert "TAG=[]" in def_out, def_out
+    assert f"OPT_TAG=[[{prof}] ]" in opt_out, opt_out
+    assert f"ENV_TAG=[{prof}]" in opt_out, opt_out

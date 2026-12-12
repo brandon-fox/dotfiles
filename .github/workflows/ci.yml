@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -11,6 +12,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -34,7 +36,8 @@ jobs:
           shellcheck install.sh shell/env.sh shell/corp-tls.sh shell/mise.sh \
             shell/aliases.sh shell/functions.sh shell/prompt.sh \
             shell/bashrc shell/bash_profile bin/* scripts/check_authors.sh
-          zsh -n shell/zshrc
+          zsh -n shell/zshrc shell/env.sh shell/corp-tls.sh shell/mise.sh \
+            shell/aliases.sh shell/functions.sh shell/prompt.sh
           python scripts/check_skills.py --strict
           python scripts/check_axioms.py
 
@@ -54,10 +57,13 @@ jobs:
     uses: brandon-fox/.github/.github/workflows/pr-size-guard.yml@6ef3dadd882c27eaa04459b9644a56af6dcbc297  # main
 
   test:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest (arm64) frequently hits 15m hosted-runner acquisition timeouts;
+        # macos-15-intel (supported through Nov 2027) runs native macOS 15 + /bin/zsh reliably.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -73,6 +79,11 @@ jobs:
         with:
           install: false
           cache: false
+      - name: Install zsh on Ubuntu
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
       - run: uv sync --frozen --no-build
       - run: uv run --frozen --no-build ruff check scripts tests
       - name: Run pytest suite
@@ -101,6 +112,81 @@ jobs:
           mise run help
           mise run sync-agents -- --dry-run
           mise run cleanroom -- test --mode process --json
+      - name: Verify macOS Zsh interactive shell, prompt, and mise parity
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_home="${RUNNER_TEMP}/dotfiles-macos-ci"
+          rm -rf "$tmp_home"
+          mkdir -p "$tmp_home/workdir"
+          export HOME="$tmp_home"
+          export XDG_CONFIG_HOME="${tmp_home}/.config"
+          export XDG_DATA_HOME="${tmp_home}/.local/share"
+          export XDG_CACHE_HOME="${tmp_home}/.cache"
+          export XDG_STATE_HOME="${tmp_home}/.local/state"
+          "${GITHUB_WORKSPACE}/install.sh" --profile work --agents claude,gemini,codex --skip-mise --yes
+
+          zsh_err="${tmp_home}/zsh.err"
+          # shellcheck disable=SC2016
+          zsh_out="$(
+            env -u DOTFILES_PROMPT_PROFILE -u DOTFILES_PROMPT_TAG \
+              TERM="xterm-256color" \
+              MISE_GLOBAL_CONFIG_FILE="${GITHUB_WORKSPACE}/config/mise/config.toml" \
+              MISE_CONFIG_DIR="${GITHUB_WORKSPACE}/config/mise" \
+              MISE_CEILING_PATHS="$tmp_home" \
+              MISE_TRUSTED_CONFIG_PATHS="${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}/config/mise:${XDG_CONFIG_HOME}/mise" \
+              /bin/zsh -i -c '
+                set -euo pipefail
+                _clean_path=()
+                for _p in $path; do
+                  [[ -x "$_p/starship" ]] || _clean_path+=("$_p")
+                done
+                path=($_clean_path)
+                source "$HOME/.zshrc"
+                printf "OS=%s\nPROFILE=%s\nNOSUDO=%s\nUV=%s\nENV_TAG=[%s]\n" \
+                  "$DOTFILES_OS" "$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" \
+                  "${UV_NATIVE_TLS:-}" "${DOTFILES_PROMPT_TAG:-}"
+                printf "TAG=[%s]\n" "$(_dotfiles_prompt_tag)"
+                if typeset -f _mise_hook_precmd >/dev/null 2>&1; then
+                  _mise_hook_precmd
+                  cd "$HOME/workdir"
+                  _mise_hook_chpwd
+                  _mise_hook_precmd
+                fi
+                dotfiles-doctor --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"os\"]==\"macos\" and d[\"errors\"]==0, d"
+                dotfiles-verify --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"ok\"] is True, d"
+              ' 2>"$zsh_err"
+          )"
+          printf '%s\n' "$zsh_out"
+          cat "$zsh_err" >&2 || true
+          grep -Fxq "OS=macos" <<< "$zsh_out"
+          grep -Fxq "PROFILE=work" <<< "$zsh_out"
+          grep -Fxq "NOSUDO=1" <<< "$zsh_out"
+          grep -Fxq "UV=true" <<< "$zsh_out"
+          grep -Fxq "ENV_TAG=[]" <<< "$zsh_out"
+          grep -Fxq "TAG=[]" <<< "$zsh_out"
+          if grep -Eq 'mise [+-]' "$zsh_err"; then
+            echo "Unexpected mise status chatter on zsh stderr" >&2
+            exit 1
+          fi
+
+          # shellcheck disable=SC2016
+          optin_out="$(
+            env DOTFILES_PROMPT_PROFILE="1" TERM="xterm-256color" \
+              /bin/zsh -i -c '
+                _clean_path=()
+                for _p in $path; do
+                  [[ -x "$_p/starship" ]] || _clean_path+=("$_p")
+                done
+                path=($_clean_path)
+                source "$HOME/.zshrc"
+                printf "OPT_TAG=[%s]\nOPT_ENV=[%s]\n" "$(_dotfiles_prompt_tag)" "${DOTFILES_PROMPT_TAG:-}"
+              ' 2>/dev/null
+          )"
+          printf '%s\n' "$optin_out"
+          grep -Fxq "OPT_TAG=[[work] ]" <<< "$optin_out"
+          grep -Fxq "OPT_ENV=[work]" <<< "$optin_out"
       - name: Run PSScriptAnalyzer static analysis
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -153,6 +239,7 @@ jobs:
 
   cleanroom-container:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
