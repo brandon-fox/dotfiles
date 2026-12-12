@@ -145,7 +145,6 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     assert status["caBundleOk"] is True
     assert status["agentsContextOk"] is True
     assert status["skillsCount"] >= 7
-    assert "pipenvPath" in status
     assert "localhost" in status["noProxy"]
 
 

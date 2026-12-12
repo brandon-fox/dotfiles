@@ -146,7 +146,6 @@ def test_interactive_shell_overlay_corp_tls_and_doctor(tmp_path: pathlib.Path) -
     assert doctor["no_proxy_ok"] is True
     assert doctor["agents_context_ok"] is True
     assert doctor["skills_count"] >= 7
-    assert "pipenv_path" in doctor
     assert doctor["errors"] == 0
 
 

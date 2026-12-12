@@ -5,7 +5,7 @@ description: "Diagnose and fix TLS/SSL certificate and proxy failures on corpora
 
 # Corporate TLS & Proxy Debugging
 
-Use this skill when tools (`git`, `curl`, `uv`, `pip`, `pipenv`, `node`, `mise`) fail behind a corporate proxy or TLS inspection appliance.
+Use this skill when tools (`git`, `curl`, `uv`, `pip`, `node`, `mise`) fail behind a corporate proxy or TLS inspection appliance.
 
 ## Rules
 - **Never** disable TLS verification (`GIT_SSL_NO_VERIFY`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `--insecure`, or `-k`) as a permanent fix.

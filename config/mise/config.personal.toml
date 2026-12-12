@@ -4,7 +4,6 @@
 python = "3.12"
 node = "lts"
 ruff = "latest"
-"pipx:pipenv" = "latest"
 shellcheck = "latest"
 ripgrep = "latest"
 fd = "latest"

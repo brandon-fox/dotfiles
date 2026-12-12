@@ -45,17 +45,14 @@ Get-DotfilesStatus
 Test-DotfilesSetup -Strict
 ```
 
-## 4. Python Tooling Setups (`uv`, `pipenv`, and `pip`)
-
-`brandon-fox/dotfiles` supports all three standard Python workflows cleanly across personal and corporate machines:
+## 4. Python Tooling Setups (`uv` and `pip`)
 
 | Setup | Install Tool | Project Manifest | Run Commands | Corporate TLS Wiring |
 | --- | --- | --- | --- | --- |
 | **`uv`** (default for new repos) | Bundled in base [config/mise/config.toml](../../config/mise/config.toml) | `pyproject.toml` + `uv.lock` | `uv sync && uv run pytest` | `UV_NATIVE_TLS=true` + `SSL_CERT_FILE` |
-| **`pipenv`** | `pipx:pipenv` in `personal` & `work` `mise` profiles (or `pip install --user pipenv`) | `Pipfile` + `Pipfile.lock` | `pipenv install --dev && pipenv run pytest` | `PIP_CERT` + `REQUESTS_CA_BUNDLE` + `SSL_CERT_FILE` |
 | **`pip` + `venv`** | Built into Python 3 (`python -m venv`) | `requirements*.txt` / `pyproject.toml` | `pip install -e ".[dev]"` inside active `.venv` | `PIP_CERT` + `SSL_CERT_FILE` |
 
-`mise run pre-push` ([scripts/pre_push.py](../../scripts/pre_push.py)) auto-detects `uv` (`uv.lock` / `[tool.uv]` / `[dependency-groups]`), `pipenv` (`Pipfile` / `Pipfile.lock`), or plain `pip`/`venv` tools on `PATH` and runs `ruff`, `mypy`, `pytest` (with isolated `--basetemp` on Windows), and `behave`.
+For repos with a `pyproject.toml`, `mise run pre-push` ([scripts/pre_push.py](../../scripts/pre_push.py)) uses `uv run` when the repo uses `uv` (`uv.lock` / `[tool.uv]` / `[dependency-groups]`), otherwise the `ruff`, `mypy`, `pytest`, and `behave` found on `PATH` (for example, inside an activated `.venv`).
 
 ### `uv` Setup
 ```bash
@@ -69,22 +66,6 @@ uv run pytest -v
 uv sync --dev
 $bt = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 uv run pytest -v --basetemp="$bt"
-```
-
-### `pipenv` Setup
-```bash
-# Optional: keep .venv inside the project root
-export PIPENV_VENV_IN_PROJECT=1
-pipenv install --dev
-pipenv run pytest -v
-```
-
-```powershell
-# Windows PowerShell
-$env:PIPENV_VENV_IN_PROJECT = "1"
-pipenv install --dev
-$bt = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-pipenv run pytest -v --basetemp="$bt"
 ```
 
 ### Standard `pip` + `venv` Setup
@@ -107,21 +88,13 @@ $bt = Join-Path ([System.IO.Path]::GetTempPath()) ("pytest-" + [guid]::NewGuid()
 pytest -v --basetemp="$bt"
 ```
 
-## 5. Task Runner Setups (`mise` and `make`)
-
-### `mise` Setup (Recommended Cross-Platform Runner)
-
-Install `mise` in user space during bootstrap (`./install.sh --profile personal --install-mise`, or `dotfiles-mise-bootstrap`), then install your profile toolchain (`uv`, `pipx:pre-commit`, `pipx:pipenv`, `python`, `ruff`, etc.):
-
-```bash
-mise install
-```
+## 5. Day-to-Day Workflows (`mise` & Aliases)
 
 Once `mise` is on `PATH`, global tasks from [tasks.toml](../../tasks.toml) work inside **any** git repository:
 
 - **`mr setup` (`mise run setup`)**: Installs pre-commit/pre-push hooks when `.pre-commit-config.yaml` exists, or writes a managed `.git/hooks/pre-push` delegating to `mise run pre-push` without disturbing foreign hooks.
 - **`mr init-agent-rules` (`mise run init-agent-rules`)**: Fetches the canonical `AGENTS.md` template from `brandon-fox/repo-template` into the current repo (leaves custom `AGENTS.md` files untouched unless `FORCE=1`).
-- **`mr pre-push` (`mise run pre-push`)**: Runs `work_push_guard`, pinned `repo-template` `leak-scan` & `noreply-author`, and repo-local `ruff` / `mypy` / `pytest` / `behave` checks (using `uv`, `pipenv`, or `pip` venv).
+- **`mr pre-push` (`mise run pre-push`)**: Runs `work_push_guard`, pinned `repo-template` `leak-scan` & `noreply-author`, and repo-local `ruff` / `mypy` / `pytest` / `behave` checks.
 - **`mh` (`mise run help`)**: Lists every global/repo `mise` task and every documented alias in [shell/aliases.sh](../../shell/aliases.sh) and [powershell/aliases.ps1](../../powershell/aliases.ps1).
 
 For contributors working directly on `brandon-fox/dotfiles`, repo-local [mise.toml](../../mise.toml) exposes:
@@ -131,27 +104,6 @@ mise run lint          # ruff, check_skills --strict, check_leaks, check_lf, che
 mise run test          # uv run pytest -v
 mise run bdd           # uv run behave tests/features
 mise run cleanroom-ci  # process clean room verification
-```
-
-### `make` Setup (Companion `Makefile`)
-
-If your team or host standardizes on GNU `make`, install it in user/dev tooling:
-- **macOS**: `xcode-select --install` (provides `make` + `git`)
-- **Ubuntu / Debian / WSL2**: `sudo apt-get install -y make`
-- **Windows**: `winget install GnuWin32.Make` (or use `make` via MSYS2 / Git Bash)
-
-The repository [Makefile](../../Makefile) mirrors bootstrap, verification, and test targets, auto-selecting `uv run`, `pipenv run`, or direct `PATH` commands (pass `RUNNER=""` inside an activated `pip` `.venv`):
-
-```bash
-make help
-make dry-run PROFILE=personal
-make install PROFILE=personal
-make doctor
-make verify
-make lint
-make test              # or: make test RUNNER="" inside a plain pip venv
-make bdd
-make cleanroom
 ```
 
 ## 6. Customize Without Polluting the Public Repo
