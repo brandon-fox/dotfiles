@@ -26,6 +26,18 @@ Feature: dotfiles mise tasks
     When I run the authorship check script
     Then the authorship check exits non-zero
 
+  @live
+  Scenario: noreply authorship check allows a Dependabot-authored commit in history
+    Given a temporary repo with a commit authored by Dependabot
+    When I run the authorship check script
+    Then the authorship check exits zero
+
+  @live
+  Scenario: noreply authorship check rejects Dependabot as the local user.email
+    Given a temporary repo configured with the Dependabot email as user.email
+    When I run the authorship check script
+    Then the authorship check exits non-zero
+
   @mocked
   Scenario: help flags undocumented aliases
     Given an alias file with no trailing "# description" comment

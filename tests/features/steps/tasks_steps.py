@@ -77,6 +77,41 @@ def step_bad_author_repo(context) -> None:
     )
 
 
+DEPENDABOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
+
+
+@given("a temporary repo with a commit authored by Dependabot")
+def step_dependabot_commit_repo(context) -> None:
+    context.repo = pathlib.Path(context._tmpdir.name) / "repo"
+    _init_repo(context.repo)
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "dependabot[bot]",
+        "GIT_AUTHOR_EMAIL": DEPENDABOT_EMAIL,
+        "GIT_COMMITTER_NAME": "dependabot[bot]",
+        "GIT_COMMITTER_EMAIL": DEPENDABOT_EMAIL,
+    }
+    subprocess.run(
+        ["git", "commit", "--allow-empty", "--no-gpg-sign", "-m", "chore(deps): bump"],
+        cwd=context.repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+
+@given("a temporary repo configured with the Dependabot email as user.email")
+def step_dependabot_user_email_repo(context) -> None:
+    context.repo = pathlib.Path(context._tmpdir.name) / "repo"
+    _init_repo(context.repo)
+    subprocess.run(
+        ["git", "config", "user.email", DEPENDABOT_EMAIL],
+        cwd=context.repo,
+        check=True,
+        capture_output=True,
+    )
+
+
 @given('an alias file with no trailing "# description" comment')
 def step_undoc_alias_file(context) -> None:
     root = pathlib.Path(context._tmpdir.name) / "dotfiles"
@@ -225,6 +260,11 @@ def step_leak_names_file_line(context) -> None:
 def step_leak_not_printed(context) -> None:
     combined = context.last_res.stdout + context.last_res.stderr
     assert context.leak_token not in combined
+
+
+@then("the authorship check exits zero")
+def step_authorship_zero(context) -> None:
+    assert context.last_res.returncode == 0, context.last_res.stdout + context.last_res.stderr
 
 
 @then("the authorship check exits non-zero")
