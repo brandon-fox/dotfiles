@@ -2,7 +2,21 @@
 
 ## Reporting Vulnerabilities or Accidental Secret Exposure
 
-If you discover a security issue, unintended path exposure, or potential secret in this repository, please open a private security advisory on GitHub (`Security` -> `Advisories` -> `Report a vulnerability`) rather than posting sensitive details publicly.
+If you discover a security issue, unintended path exposure, or potential secret in this repository, report it privately through GitHub's private vulnerability reporting:
+
+<https://github.com/brandon-fox/dotfiles/security/advisories/new>
+
+Do not open a public issue or pull request with the details.
+
+## What to Expect
+
+- Acknowledgement within 7 days.
+- An assessment and planned fix, or a reason it is out of scope, within 30 days.
+- Coordinated disclosure: the advisory is published once a fix is on `main`, with credit to the reporter unless you ask otherwise.
+
+## Supported Versions
+
+Only the latest commit on `main` is supported. There are no maintained release branches.
 
 ## Security Guarantees
 
