@@ -216,11 +216,10 @@ def _remove_path(path: Path) -> None:
 
 def _same_tree(left: Path, right: Path) -> bool:
     names = [{p.relative_to(root) for p in root.rglob("*")} for root in (left, right)]
-    return names[0] == names[1] and all(
-        filecmp.cmp(left / name, right / name, shallow=False)
-        for name in names[0]
-        if (left / name).is_file()
-    )
+    files = [str(name) for name in names[0] if (left / name).is_file()]
+    # cmpfiles lists files it can't read as errors, so those count as different
+    _, differ, errors = filecmp.cmpfiles(left, right, files, shallow=False)
+    return names[0] == names[1] and not differ and not errors
 
 
 def sync_skills_dir(

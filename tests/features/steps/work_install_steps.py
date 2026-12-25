@@ -30,12 +30,7 @@ def step_damaged(context, rel: str) -> None:
 
 @when("I install the work profile")
 def step_install(context) -> None:
-    context.company.install()
-
-
-@when("I try to install the work profile")
-def step_try_install(context) -> None:
-    context.result = context.company.installer("--profile work --yes")
+    context.result = context.company.installer("--profile work --agents all --yes")
 
 
 @then("every file is exactly as it was")
@@ -56,7 +51,5 @@ def step_git_value(context, value: str, key: str) -> None:
 
 @then('the company skill "{name}" is unchanged')
 def step_skill(context, name: str) -> None:
-    prefix = f".claude/skills/{name}"
-    tree = context.company.tree()
-    kept = {k: v for k, v in context.before.items() if k.startswith(prefix)}
-    assert kept and {k: v for k, v in tree.items() if k.startswith(prefix)} == kept
+    assert context.result.returncode == 0, context.result.stderr
+    assert context.company.read(f".claude/skills/{name}/SKILL.md") == "company version\n"

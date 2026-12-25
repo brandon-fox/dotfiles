@@ -118,18 +118,22 @@ selected_agents() {
   elif [[ -r "${XDG_CONFIG_HOME}/dotfiles/agents" ]]; then
     raw="$(cat "${XDG_CONFIG_HOME}/dotfiles/agents")"
   fi
-  raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr -s ', \n\t' '\n')"
+  raw="$(printf '%s\n' "$raw" | tr '[:upper:]' '[:lower:]' | tr -s ', \n\t' '\n' | sed '/^$/d')"
   case "$raw" in
     none) ;;
     all) printf 'claude\ngemini\ncodex\n' ;;
-    *) printf '%s\n' "$raw" | sed '/^$/d' ;;
+    *) printf '%s\n' "$raw" ;;
   esac
 }
 
 AGENT_LIST="$(selected_agents)"
+GEMINI_JSON="${HOME}/.gemini/config/skills.json"
+AGENT_FILES=("${XDG_CONFIG_HOME}/agents/AGENTS.md")
 for item in $AGENT_LIST; do
   case "$item" in
-    claude|gemini|codex) ;;
+    claude) AGENT_FILES+=("${HOME}/.claude/CLAUDE.md") ;;
+    gemini) AGENT_FILES+=("${HOME}/.gemini/GEMINI.md" "$GEMINI_JSON") ;;
+    codex) AGENT_FILES+=("${HOME}/.codex/AGENTS.md") ;;
     *) printf 'Unknown agent harness "%s"\n' "$item" >&2; exit 2 ;;
   esac
 done
@@ -146,17 +150,17 @@ git_path() {
 }
 GIT_INCLUDE="$(git_path "$OLD_GIT_INCLUDE")"
 RC_FILES=("${HOME}/.bashrc" "${HOME}/.bash_profile" "${HOME}/.zshrc" "${HOME}/.gitconfig")
-MD_FILES=("${XDG_CONFIG_HOME}/agents/AGENTS.md" "${HOME}/.claude/CLAUDE.md" "${HOME}/.gemini/GEMINI.md" "${HOME}/.codex/AGENTS.md")
-GEMINI_JSON="${HOME}/.gemini/config/skills.json"
+# Markers count even with spaces or a CRLF ending around them, as in sync_agents.py
+AWK_TRIM='function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }'
 
 TMP_WORK="$(mktemp -d)"
 trap 'rm -rf "$TMP_WORK"' EXIT
 
 has_whole_blocks() {
   # True when every begin marker $2 in file $1 is closed by an end marker $3 before the next one.
-  LC_ALL=C awk -v begin="$2" -v end="$3" '
-    $0 == begin { if (open) bad = 1; open = 1 }
-    $0 == end { if (!open) bad = 1; open = 0 }
+  LC_ALL=C awk -v begin="$2" -v end="$3" "$AWK_TRIM"'
+    trim($0) == begin { if (open) bad = 1; open = 1 }
+    trim($0) == end { if (!open) bad = 1; open = 0 }
     END { exit (bad || open) }
   ' "$1"
 }
@@ -164,7 +168,7 @@ has_whole_blocks() {
 check_editable() {
   # Refuse before the first change, so a file we can't edit safely never leaves a partial install.
   local f begin end why
-  for f in "${RC_FILES[@]}" "${MD_FILES[@]}" "$GEMINI_JSON"; do
+  for f in "${RC_FILES[@]}" "${AGENT_FILES[@]}"; do
     why=""
     if [[ -L "$f" && ! -e "$f" ]]; then
       why="is a link to a missing file"
@@ -186,10 +190,10 @@ check_editable() {
 
 strip_block() {
   # Print file $1 without the block between lines $2 and $3, or the blank line added above it.
-  LC_ALL=C awk -v begin="$2" -v end="$3" '
+  LC_ALL=C awk -v begin="$2" -v end="$3" "$AWK_TRIM"'
     function flush() { if (held) print ""; held = 0 }
-    $0 == begin { skip = 1; held = 0; next }
-    $0 == end { skip = 0; next }
+    trim($0) == begin { skip = 1; held = 0; next }
+    trim($0) == end { skip = 0; next }
     skip { next }
     $0 == "" { flush(); held = 1; next }
     { flush(); print }
@@ -200,10 +204,13 @@ strip_block() {
 strip_git() {
   # Print ~/.gitconfig without our blocks, or the unmarked include that older installs appended.
   # git may have added someone's own include inside our section, so carry those lines over.
-  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = ${GIT_INCLUDE}" -v old="	path = ${OLD_GIT_INCLUDE}" '
-    $0 == begin { skip = 1; if (n && out[n] == "") n--; next }
-    $0 == end { skip = 0; next }
-    skip && ($0 == "[include]" || /\/(config\/git\/config|dotfiles\/overlay\/gitconfig|git\/config\.local)$/) { next }
+  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = ${GIT_INCLUDE}" -v old="	path = ${OLD_GIT_INCLUDE}" \
+    -v last="	path = \"$(git_path "${XDG_CONFIG_HOME}/git/config.local")\"" "$AWK_TRIM"'
+    trim($0) == begin { skip = 1; first = 1; if (n && out[n] == "") n--; next }
+    trim($0) == end { skip = 0; next }
+    skip && trim($0) == "[include]" { next }
+    # The first path in each block is always ours, even if the clone has moved since
+    skip && (first || trim($0) == trim(last)) { first = 0; next }
     skip { extra[++e] = $0; next }
     { out[++n] = $0 }
     END {
@@ -310,7 +317,7 @@ upsert_block() {
       cat "${TMP_WORK}/block" "$old"
       # Your own overlay and local file go last, so they still win over everything above
       printf '\n%s\n[include]\n' "$begin"
-      printf '\tpath = %s\n' "$(git_path "${XDG_CONFIG_HOME}/dotfiles/overlay/gitconfig")" "$(git_path "${XDG_CONFIG_HOME}/git/config.local")"
+      printf '\tpath = "%s"\n' "$(git_path "${XDG_CONFIG_HOME}/dotfiles/overlay/gitconfig")" "$(git_path "${XDG_CONFIG_HOME}/git/config.local")"
       printf '%s\n' "$end"
     } > "$new"
   else
@@ -345,7 +352,9 @@ managed_skill_names() {
 }
 
 sync_skills_dir_posix() {
-  local target_dir="$1" root skill_dir name dest ours managed placed="" copied=false copying=false
+  local target_dir="$1" root skill_dir name dest ours managed placed="" copying=false
+  # Git Bash always copies, and markers from older installs don't say so
+  local copied="${MSYSTEM:+true}"
   shift
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '[dry-run] sync skills -> %s\n' "$target_dir"
@@ -361,9 +370,9 @@ sync_skills_dir_posix() {
       dest="${target_dir}/${name}"
       if [[ -e "$dest" || -L "$dest" ]]; then
         ours=0
-        if [[ "$(readlink "$dest" 2>/dev/null || true)" == "$skill_dir" ]]; then
+        if [[ "$(readlink "$dest" 2>/dev/null || true)" == "$skill_dir" ]] || grep -Fxq -- "$name" <<< "$placed"; then
           ours=1
-        elif grep -Fxq -- "$name" <<< "${managed}"$'\n'"${placed}"; then
+        elif grep -Fxq -- "$name" <<< "$managed"; then
           # Where skills are links, a real folder in that place is someone's own work
           if [[ "$copied" == true || -L "$dest" ]] || diff -rq "$skill_dir" "$dest" >/dev/null 2>&1; then
             ours=1
@@ -479,7 +488,7 @@ ensure_git_include() {
     return 0
   fi
 
-  printf '[include]\n\tpath = %s\n' "$GIT_INCLUDE" | upsert_block "$gitconfig"
+  printf '[include]\n\tpath = "%s"\n' "$GIT_INCLUDE" | upsert_block "$gitconfig"
 }
 
 check_editable

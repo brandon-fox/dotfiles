@@ -11,16 +11,6 @@ The work machine is a Mac that can never contribute back, so an install there mu
 - Skill folders and JSON files the installer did not write are kept.
 - The installer runs on Python 3.9.
 
-## Capabilities
-
-### New Capabilities
-
-None.
-
-### Modified Capabilities
-
-- `install-and-update`: adds safe installs on a company-managed machine.
-
 ## Impact
 
 - An existing git include stays where it is on a personal machine, so nothing changes at home until the machine is reinstalled from scratch.

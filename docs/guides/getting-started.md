@@ -27,7 +27,7 @@ cd "$env:USERPROFILE\.dotfiles"
 | **Devcontainers / Codespaces** | `./install.sh --yes` | Auto-detects `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` and selects the lightweight `devcontainer` profile. |
 | **Install user-space `mise` too** | `./install.sh --profile personal --install-mise` | Downloads `mise` into `~/.local/bin/mise` without `sudo` (`dotfiles-mise-bootstrap --dry-run` previews first), then installs the profile's pinned tools. On Windows: `.\install.ps1 -ProfileName personal -InstallMise`. |
 
-The installer stops before its first change if a file it must edit is read-only, is a broken link, or holds a damaged dotfiles block. Values already in `~/.gitconfig` win over the ones here, and an existing skill folder with the same name is kept (Linux and macOS).
+The installer stops before its first change if a file it must edit is read-only, is a broken link, or holds a damaged dotfiles block. On Linux and macOS, values already in `~/.gitconfig` win over the ones here, and an existing skill folder with the same name is kept. A personal machine with an older install keeps its old order until you delete the dotfiles `[include]` from `~/.gitconfig` and run the installer again.
 
 Pre-existing unmanaged files at target paths (`~/.config/starship.toml`, `~/.config/mise/config.toml`) are backed up to `<file>.bak`, or `<file>.bak.<timestamp>` when that exists, before replacement. Unedited older versions are not backed up because git already has them. The `work` profile keeps the existing files instead.
 
@@ -125,4 +125,4 @@ Run `dupdate`. It stops without changing anything if the clone is not on `main` 
 ## 8. Switching Profiles or Uninstalling Cleanly
 
 - Change profile with `./install.sh --profile <name>` or `.\install.ps1 -ProfileName <name>`, and unset `DOTFILES_PROFILE` if you set it. Editing the saved profile by hand skips the config files that differ between profiles.
-- To remove cleanly: delete the `# >>> brandon-fox/dotfiles >>>` block from your shell RC / `$PROFILE` and `~/.gitconfig`, remove the `[include]` lines from `~/.gitconfig`, remove `~/.config/{dotfiles,mise,git/ignore,starship.toml,agents}` as desired, and restore any `.bak` files.
+- To remove cleanly: delete the `# >>> brandon-fox/dotfiles >>>` block from your shell RC / `$PROFILE` and `~/.gitconfig`, remove any other `[include]` there whose path is in this repo (leave the rest), remove `~/.config/{dotfiles,mise,git/ignore,starship.toml,agents}` as desired, and restore any `.bak` files.

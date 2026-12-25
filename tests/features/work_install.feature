@@ -17,6 +17,6 @@ Feature: Installing on a company-managed machine is safe
   Scenario: Install stops before changing a damaged file
     Given a home folder with company settings
     And ".bashrc" holds a damaged dotfiles block
-    When I try to install the work profile
+    When I install the work profile
     Then the install fails and names ".bashrc"
     And every file is exactly as it was
