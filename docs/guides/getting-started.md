@@ -25,7 +25,7 @@ cd "$env:USERPROFILE\.dotfiles"
 | **Linux / macOS / WSL2 / Git Bash** | `./install.sh --profile personal` | Injects `# >>> brandon-fox/dotfiles >>>` into `~/.bashrc`, `~/.bash_profile`, `~/.zshrc`; links or copies XDG configs and `${XDG_CONFIG_HOME}/agents/`. |
 | **Windows PowerShell 5.1 / 7+** | `.\install.ps1 -ProfileName personal` | Injects managed block into PowerShell `$PROFILE`; copies configs symlink-free with UTF-8 no-BOM encoding. |
 | **Devcontainers / Codespaces** | `./install.sh --yes` | Auto-detects `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` and selects the lightweight `devcontainer` profile. |
-| **Install user-space `mise` too** | `./install.sh --profile personal --install-mise` | Downloads `mise` into `~/.local/bin/mise` without `sudo` (`dotfiles-mise-bootstrap --dry-run` previews first), then installs the profile's pinned tools. On Windows: `.\install.ps1 -ProfileName personal -InstallMise`. |
+| **Install user-space `mise` too** | `./install.sh --profile personal --install-mise` | Downloads `mise` into `~/.local/bin/mise` without `sudo` (`dotfiles-mise-bootstrap --dry-run` previews first), then installs the profile's pinned tools. On Windows, including for Git Bash: `.\install.ps1 -ProfileName personal -InstallMise`. |
 
 The installer stops before its first change if a file it must edit is read-only, is a broken link, or holds a damaged dotfiles block. Values already in `~/.gitconfig` win over the ones here, and an existing skill folder with the same name is kept. A personal machine with an older install keeps its old order until you delete the dotfiles `[include]` from `~/.gitconfig` and run the installer again.
 
@@ -92,20 +92,31 @@ pytest -v --basetemp="$bt"
 
 ## 5. Day-to-Day Workflows (`mise` & Aliases)
 
-Once `mise` is on `PATH`, global tasks from [tasks.toml](../../tasks.toml) work inside **any** git repository:
+Once `mise` is on `PATH`, the tasks in [tasks.toml](../../tasks.toml) work inside any git repository:
 
-- **`mr setup` (`mise run setup`)**: Installs pre-commit/pre-push hooks when `.pre-commit-config.yaml` exists, or writes a managed `.git/hooks/pre-push` delegating to `mise run pre-push` without disturbing foreign hooks.
-- **`mr init-agent-rules` (`mise run init-agent-rules`)**: Fetches the canonical `AGENTS.md` template from `brandon-fox/repo-template` into the current repo (leaves custom `AGENTS.md` files untouched unless `FORCE=1`).
-- **`mr pre-push` (`mise run pre-push`)**: Runs `work_push_guard`, pinned `repo-template` `leak-scan` & `noreply-author`, and repo-local `ruff` / `mypy` / `pytest` / `behave` checks.
-- **`mh` (`mise run help`)**: Lists every global/repo `mise` task and every documented alias in [shell/aliases.sh](../../shell/aliases.sh) and [powershell/aliases.ps1](../../powershell/aliases.ps1).
+| Task | What it does |
+| --- | --- |
+| `mise run setup` (`mr setup`) | Installs pre-commit/pre-push hooks or a managed `pre-push` hook in the current repo |
+| `mise run pre-push` (`mr pre-push`) | Runs work-profile push guard, `repo-template` `leak-scan` & `noreply-author`, plus Python gates |
+| `mise run help` (`mh`) | Lists `mise` tasks and documents/flags aliases in [shell/aliases.sh](../../shell/aliases.sh) and [powershell/aliases.ps1](../../powershell/aliases.ps1) |
+| `mise run init-agent-rules` | Writes the pinned `AGENTS.md` template into the current repo (`FORCE=1` overwrites) |
+| `mise run sync-agents` | Re-syncs `~/.config/agents/AGENTS.md` and skills (plus opted-in harnesses) |
 
-For contributors working directly on `brandon-fox/dotfiles`, repo-local [mise.toml](../../mise.toml) exposes:
+These commands manage the install itself:
 
-```bash
-mise run lint          # ruff, check_skills --strict, check_leaks, check_lf, check_axioms
-mise run test          # uv run pytest -v
-mise run bdd           # uv run behave tests/features
-```
+| Command | Purpose |
+| --- | --- |
+| `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, `NO_PROXY`, `mise`, `git`, and agent sync status |
+| `dotfiles-update` | Fast-forward to `main` and reinstall configs, agent context, and pinned tools (`dupdate`) |
+| `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, agents context, skills, `mise` tasks, and doctor |
+| `dotfiles-agents [sync\|status\|list]` | Manage canonical `~/.config/agents/` and opt-in harness wiring (`dagents`) |
+| `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
+| `dotfiles-skills <list\|check\|sync>` | Discover, strictly validate, and sync public + private agent skill directories |
+| `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
+| `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
+| `Update-Dotfiles` / `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` | Windows PowerShell parity functions (`dupdate`, `ddoc`, `dverify`, `dagents`) |
+
+When you work on this repo, [mise.toml](../../mise.toml) adds `mise run lint`, `mise run test` and `mise run bdd`. Run `mise run openspec-init` once per clone to get the OpenSpec skills.
 
 ## 6. Customize Without Polluting the Public Repo
 

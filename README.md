@@ -1,101 +1,85 @@
 # dotfiles
 
-> **Status:** Active — minimal, cross-platform developer environment, global personal agent context, and portable skills.
+> **Status:** Active. Used on Windows at home, and tested on Windows, macOS and Linux in CI.
 
-Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, **Git Bash**, and **Windows PowerShell**—built without bootstrap dependencies, admin privileges, or Windows symlinks. See the full [Feature Catalog](docs/features.md) (`F1`–`F8`) and [Architecture](docs/architecture.md).
+[![ci](https://github.com/brandon-fox/dotfiles/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brandon-fox/dotfiles/actions/workflows/ci.yml)
+[![security](https://github.com/brandon-fox/dotfiles/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/brandon-fox/dotfiles/actions/workflows/security.yml)
 
-## Features (`F1`–`F8`)
+One command sets up the same shell, git settings, pinned tools and AI-agent rules on Windows, macOS and Linux. It needs no admin rights, and it backs up any edited config it replaces.
 
-| Feature | Capability | Details |
-| --- | --- | --- |
-| **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks, a backup of every edited config, one-command updates, and `install.sh --uninstall` | [Getting Started](docs/guides/getting-started.md) |
-| **F2 Profiles & Shells** | Auto-detected OS/profile (`personal`, `work`, `devcontainer`) and minimal base `config/mise/config.toml` (`uv`, `pipx:pre-commit`) | [ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md) |
-| **F3 Global `mise` Tasks** | 5 PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`) delegating hooks to `repo-template` | [ADR 0001](docs/adr/0001-layout-and-delegation.md) |
-| **F4 Private Overlays & TLS** | External `DOTFILES_OVERLAY_DIR`, automatic 8-var corporate CA wiring, and `NO_PROXY` localhost protection | [Corporate Guide](docs/guides/corporate-and-cleanroom.md) |
-| **F5 Agent Context Sync** | Layered `AGENTS.md` in `~/.config/agents/` plus opt-in non-destructive wiring (`--agents claude,gemini,codex`) | [Agents & Skills](docs/guides/agents-and-skills.md) |
-| **F6 Portable 6-Skill Suite** | `grill-me`, `spec-first-adr`, `mise-cross-platform`, `dotfiles-bootstrap`, `corp-tls-proxy-debug`, `public-repo-hygiene` | [skills/](skills) |
-| **F7 Leak & Push Guards** | Scans for paths, emails, secrets, internal hosts, and private terms without printing them, and blocks pushes from `work` to public remotes | [ADR 0010](docs/adr/0010-governance-without-clean-rooms.md) |
-| **F8 Verify & Governance** | `dotfiles-doctor`, `dotfiles-verify`, `Test-DotfilesSetup`, CodeQL, Gitleaks, `zizmor`, `actionlint`, Scorecard, `mypy`, `PSScriptAnalyzer`, Dependabot, and PR gates | [CONTRIBUTING.md](CONTRIBUTING.md) |
+Most dotfiles repos are a folder of settings. This one is run like a small production system: decisions are written down, behavior is specified before it is built, and every change is tested on three operating systems.
 
-**Minimal by Design (YAGNI)**: No bundled editors/IDEs, no window-manager or OS Registry tweaks, no shell plugin frameworks, and no in-repo secret blobs ([ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md)).
+## Try it
 
-## Quickstart
+Preview first. A dry run changes nothing.
 
-### Linux, macOS, WSL2, or Git Bash
-```bash
-git clone https://github.com/brandon-fox/dotfiles.git ~/.dotfiles
-cd ~/.dotfiles
-./install.sh --profile personal --dry-run   # preview without modifying $HOME
-./install.sh --profile personal             # populates ~/.config/agents/ and shells
-./install.sh --profile personal --agents claude,gemini,codex  # optional harnesses
-```
+**Windows PowerShell**
 
-### Windows PowerShell (No Admin / No Symlinks Required)
 ```powershell
 git clone https://github.com/brandon-fox/dotfiles.git "$env:USERPROFILE\.dotfiles"
 cd "$env:USERPROFILE\.dotfiles"
-.\install.ps1 -ProfileName personal -InstallMise   # configs, mise, and pinned tools
-.\install.ps1 -ProfileName personal -Agents claude,gemini,codex
+.\install.ps1 -ProfileName personal -DryRun
+.\install.ps1 -ProfileName personal -InstallMise
 ```
 
-### Stay up to date
-Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-forwards `main`, reinstalls, and never discards a config you edited: Windows keeps a backup, and elsewhere, where configs are links into the clone, it stops and tells you if your edit conflicts.
+**macOS, Linux or WSL2**
 
-### Devcontainers & Corporate Workstations
-- **Devcontainers / Codespaces**: Run `./install.sh --yes`; `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` selects the lightweight `devcontainer` profile automatically.
-- **Corporate Workstations**: Existing settings win, and `./install.sh --uninstall` puts your files back and names anything left for you to clean up. Preview with `--dry-run`, run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate Guide](docs/guides/corporate-and-cleanroom.md).
-- **Python Setups**: See [Getting Started](docs/guides/getting-started.md) for `uv` and `pip` + `venv` workflows.
+```bash
+git clone https://github.com/brandon-fox/dotfiles.git ~/.dotfiles
+cd ~/.dotfiles
+./install.sh --profile personal --dry-run
+./install.sh --profile personal --install-mise
+```
 
-## Global `mise` Tasks (`tasks.toml` & `mise.toml`)
+Open a new terminal and run `ddoc` (PowerShell) or `dotfiles-doctor` to check the result. Run `dupdate` to update later. [Getting Started](docs/guides/getting-started.md) covers Git Bash, devcontainers, local overrides and removal.
 
-| Task | What it does |
+## What you get
+
+| | Feature | What it does |
+| --- | --- | --- |
+| F1 | Install and update | Re-runnable installers that edit only a marked block in your shell files and back up the configs they replace. On macOS and Linux, `--uninstall` puts them back |
+| F2 | Profiles | `personal`, `work` and `devcontainer` each load their own settings and pinned tools |
+| F3 | Tasks for any repo | `mise run setup` adds a pre-push check for leaks, author email, lint and tests |
+| F4 | Private overlay | Company certificates, proxies and settings live in a folder outside this repo |
+| F5 | Agent rules | One `AGENTS.md`, shared with Claude, Gemini and Codex if you opt in |
+| F6 | Agent skills | Six reusable skills, checked in CI |
+| F7 | Leak and push guards | Scans for secrets, local paths and private terms without printing them, and stops accidental pushes from a work machine |
+| F8 | Self-checks | `dotfiles-doctor` and `dotfiles-verify` report what is wrong with an install |
+
+[docs/features.md](docs/features.md) has the guarantees, limits and specs for each one.
+
+## Decisions worth reading
+
+Each record says what was chosen, what was rejected and why. Several name the condition that would reverse them.
+
+| Decision | In short |
 | --- | --- |
-| `mise run setup` (`mr setup`) | Installs pre-commit/pre-push hooks or a managed `pre-push` hook in the current repo |
-| `mise run pre-push` (`mr pre-push`) | Runs work-profile push guard, `repo-template` `leak-scan` & `noreply-author`, plus Python gates |
-| `mise run help` (`mh`) | Lists `mise` tasks and documents/flags aliases in [shell/aliases.sh](shell/aliases.sh) and [powershell/aliases.ps1](powershell/aliases.ps1) |
-| `mise run init-agent-rules` | Writes the pinned `AGENTS.md` template into the current repo (`FORCE=1` overwrites) |
-| `mise run sync-agents` | Re-syncs `~/.config/agents/AGENTS.md` and skills (plus opted-in harnesses) |
-| `mise run lint` / `test` / `bdd` | Repo-local tasks in [mise.toml](mise.toml) for linting, `pytest`, and `behave` |
+| [No bootstrap tool](docs/adr/0002-zero-dependency-bootstrap-and-overlays.md) | Plain scripts instead of chezmoi, stow or Nix, because a locked-down machine may not allow them |
+| [Public repo, private settings](docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md) | TLS checks are never turned off, and private values never enter git |
+| [What stays out](docs/adr/0007-minimalism-and-yagni-boundaries.md) | No editor configs, no shell frameworks, and a tested cap of three base tools |
+| [Specs that run](docs/adr/0009-openspec-change-workflow.md) | OpenSpec holds proposals, behave runs the scenarios, and CI fails when their names drift apart |
+| [Which scanners earn a place](docs/adr/0008-oss-scanners-and-ci-automations.md) | Free tools with a direct signal, and a list of the ones turned down |
+| [Tools and alternatives](docs/adr/0006-tool-selections-and-alternatives.md) | Why mise, uv and starship over the usual options |
 
-## Helper Commands (`bin/` & `powershell/`)
+Also recorded: [shared checks live in one repo](docs/adr/0001-layout-and-delegation.md), [one agent folder](docs/adr/0004-global-agent-context-and-portable-skills.md), and [a simulated work machine](docs/adr/0005-personal-agent-governance-and-clean-rooms.md) that was built, then [removed](docs/adr/0010-governance-without-clean-rooms.md) because the workflow it served does not exist.
 
-| Command | Purpose |
-| --- | --- |
-| `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, `NO_PROXY`, `mise`, `git`, and agent sync status |
-| `dotfiles-update` | Fast-forward to `main` and reinstall configs, agent context, and pinned tools (`dupdate`) |
-| `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, agents context, skills, `mise` tasks, and doctor |
-| `dotfiles-agents [sync\|status\|list]` | Manage canonical `~/.config/agents/` and opt-in harness wiring (`dagents`) |
-| `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
-| `dotfiles-skills <list\|check\|sync>` | Discover, strictly validate, and sync public + private agent skill directories |
-| `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
-| `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
-| `Update-Dotfiles` / `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` | Windows PowerShell parity functions (`dupdate`, `ddoc`, `dverify`, `dagents`) |
+## How a change ships
 
-## Guides & Documentation
+1. A proposal with Given/When/Then scenarios goes in [openspec/changes/](openspec/changes/), and I approve it before any code.
+2. AI agents do much of the building, tests first. I make the decisions and own the result.
+3. CI runs the [scenarios](tests/features) and unit tests on Ubuntu, macOS and Windows, including Windows PowerShell 5.1.
+4. CodeQL, Gitleaks, zizmor and dependency review run on the pull request. Every GitHub Action is pinned to a commit, and the mise download is checked against a pinned hash.
 
-### Guides & How-Tos
-- [Feature Catalog & Support Matrix (`F1`–`F8`)](docs/features.md)
-- [Architecture & Load Order](docs/architecture.md)
-- [Guide: Getting Started & Daily Workflows](docs/guides/getting-started.md)
-- [Guide: Corporate Lockdowns & Overlays](docs/guides/corporate-and-cleanroom.md)
-- [Guide: Global Agent Context & Portable Skills](docs/guides/agents-and-skills.md)
+## Documentation
 
-### Architecture Decision Records (ADRs)
-- [ADR 0001: dotfiles delegates checks to repo-template](docs/adr/0001-layout-and-delegation.md)
-- [ADR 0002: Zero-Dependency Bootstrap and Private Overlays](docs/adr/0002-zero-dependency-bootstrap-and-overlays.md)
-- [ADR 0003: Corporate Lockdown and Public Repo Isolation](docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md)
-- [ADR 0004: Global Personal Agent Context and Portable Skills](docs/adr/0004-global-agent-context-and-portable-skills.md)
-- [ADR 0005: Personal-Agent Governance and Hermetic Clean Rooms](docs/adr/0005-personal-agent-governance-and-clean-rooms.md) (superseded by 0010)
-- [ADR 0006: Tool Selections and Evaluated Alternatives](docs/adr/0006-tool-selections-and-alternatives.md)
-- [ADR 0007: Minimalism and YAGNI Boundaries](docs/adr/0007-minimalism-and-yagni-boundaries.md)
-- [ADR 0008: Free OSS Scanners and Value-Driven CI Automations](docs/adr/0008-oss-scanners-and-ci-automations.md)
-- [ADR 0009: OpenSpec Change Workflow over Executable Behave Specs](docs/adr/0009-openspec-change-workflow.md)
-- [ADR 0010: Personal-Agent Governance without Clean Rooms](docs/adr/0010-governance-without-clean-rooms.md)
+- [Feature catalog and platform support](docs/features.md)
+- [Architecture and load order](docs/architecture.md)
+- [Getting started and daily use](docs/guides/getting-started.md)
+- [Work machines and private overlays](docs/guides/corporate-and-cleanroom.md)
+- [Agent rules and skills](docs/guides/agents-and-skills.md)
 
-## Contributing Policy
-
-Everything here is MIT-licensed open source; anyone may read, fork, and adapt it under the [MIT License](LICENSE). Pull requests and direct commits on this repository are restricted to `brandon-fox` and authorized personal agents, authored as `32090240+brandon-fox@users.noreply.github.com`, signed, and DCO-signed-off (see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md)).
+You are welcome to fork this under the [MIT License](LICENSE). Pull requests here are limited to me and my agents; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Independence
 
-This is a personal project by Brandon Fox, built on my own time and equipment. It is not affiliated with, endorsed by, or derived from the work of any employer, current or former, and does not represent their views, products, or practices. Licensed under the MIT License; principles at [First-ADE/PRINCIPLES.md](https://github.com/First-ADE/.github/blob/main/PRINCIPLES.md).
+This is a personal project by Brandon Fox, built on my own time and equipment. It is not affiliated with, endorsed by, or derived from the work of any employer, current or former, and does not represent their views, products, or practices. Licensed under the MIT License.
