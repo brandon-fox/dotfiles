@@ -4,8 +4,8 @@ param(
     [string]$ProfileName = "",
     [string]$Overlay = "",
     [object]$Agents = "",
+    [switch]$InstallMise,
     [switch]$DryRun,
-    [switch]$Force,
     [string]$HomeDir = "",
     [string]$ProfilePath = ""
 )
@@ -40,6 +40,23 @@ function Invoke-EnsureDir {
     }
 }
 
+function Test-ShippedVersion {
+    # True when the installed file is byte-identical to a committed version of the repo file.
+    param([string]$Path, [string]$Source)
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    $prevEap = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $blob = & git hash-object --no-filters $Path 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $blob) { return $false }
+        $rel = $Source.Substring($DotfilesDir.Length).TrimStart("\", "/") -replace "\\", "/"
+        $commit = & git -C $DotfilesDir log -1 --format=%H "--find-object=$blob" HEAD -- $rel 2>$null
+        return [bool]$commit
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 function Copy-ManagedFile {
     param(
         [string]$Source,
@@ -56,9 +73,17 @@ function Copy-ManagedFile {
         if ($srcHash -eq $dstHash) {
             return
         }
-        $bak = "$Destination.bak"
-        if (-not (Test-Path -LiteralPath $bak) -or $Force) {
-            Move-Item -LiteralPath $Destination -Destination $bak -Force
+        # Never discard an edit: unedited older versions are in git, anything else gets its own backup.
+        if (-not (Test-ShippedVersion -Path $Destination -Source $Source)) {
+            $bak = "$Destination.bak"
+            $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+            $n = 0
+            while (Test-Path -LiteralPath $bak) {
+                $bak = "$Destination.bak.$stamp" + $(if ($n) { ".$n" })
+                $n++
+            }
+            Move-Item -LiteralPath $Destination -Destination $bak
+            Write-Output "Kept your edited copy: $bak"
         }
     }
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
@@ -227,13 +252,47 @@ if ($PSBoundParameters.ContainsKey("Agents")) {
 }
 [void](Sync-DotfilesAgents @syncParams)
 
-# 8. Trust dotfiles config in mise if available
+# 8. Optional user-space mise install, then trust dotfiles config and install the profile's tools
+if ($InstallMise) {
+    if ($DryRun) {
+        Write-Output "[dry-run] install mise if missing, then the profile's pinned tools"
+    } elseif (-not (Resolve-MiseBinaryPath)) {
+        Install-DotfilesMise -InstallDir $LocalBinDir
+    }
+}
 $miseBin = Resolve-MiseBinaryPath
+if (-not $miseBin -and (Test-Path -LiteralPath (Join-Path $LocalBinDir "mise.exe") -PathType Leaf)) {
+    $miseBin = Join-Path $LocalBinDir "mise.exe"
+}
 if ($miseBin -and -not $DryRun) {
     try {
         & $miseBin trust $DotfilesDir 2>$null | Out-Null
     } catch {
         Write-Verbose "Ignoring non-fatal mise trust failure during bootstrap: $_"
+    }
+}
+
+if ($InstallMise -and -not $DryRun) {
+    # Run from $HomeDir so only the global config applies, not a repo's own mise.toml.
+    # Same precedence as the shell: explicit parameter, then environment, then the saved profile.
+    $toolsProfile = @($ProfileName, $env:MISE_ENV, $env:DOTFILES_PROFILE) | Where-Object { $_ } | Select-Object -First 1
+    if (-not $toolsProfile) { $toolsProfile = (Get-Content -LiteralPath $profileFile -Raw).Trim() }
+    $prevEnv = @{ MISE_ENV = $env:MISE_ENV; DOTFILES_DIR = $env:DOTFILES_DIR }
+    Push-Location -LiteralPath $HomeDir
+    try {
+        $env:MISE_ENV = $toolsProfile
+        $env:DOTFILES_DIR = $DotfilesDir
+        $ErrorActionPreference = "Continue"
+        & $miseBin install
+        $miseExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = "Stop"
+        $env:MISE_ENV = $prevEnv.MISE_ENV
+        $env:DOTFILES_DIR = $prevEnv.DOTFILES_DIR
+        Pop-Location
+    }
+    if ($miseExit -ne 0) {
+        throw "Configs are installed, but mise could not install every tool (exit $miseExit). Re-run: mise install"
     }
 }
 

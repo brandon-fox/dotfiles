@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Fast-forward the clone to origin/main, then reinstall configs, agent context, and pinned tools.
+set -euo pipefail
+
+main() {
+  case "${1:-}" in
+    "") ;;
+    -h|--help)
+      printf 'Usage: dotfiles-update\n'
+      return 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$1" >&2
+      return 2
+      ;;
+  esac
+
+  local root branch before after
+  root="${DOTFILES_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+  branch="$(git -C "$root" symbolic-ref --short -q HEAD || printf 'detached HEAD')"
+  if [ "$branch" != "main" ]; then
+    printf 'Dotfiles clone is on "%s", not main. Nothing changed. Switch first: git -C "%s" switch main\n' \
+      "$branch" "$root" >&2
+    return 1
+  fi
+  before="$(git -C "$root" rev-parse --short HEAD)"
+  if ! git -C "$root" fetch --quiet origin main; then
+    printf 'Could not reach origin. Nothing changed.\n' >&2
+    return 1
+  fi
+  if ! git -C "$root" merge --ff-only --quiet origin/main; then
+    printf 'Local commits or edits in %s block the update. Nothing changed. Check: git -C "%s" status\n' \
+      "$root" "$root" >&2
+    return 1
+  fi
+  after="$(git -C "$root" rev-parse --short HEAD)"
+
+  local install_args=(--yes)
+  if command -v mise >/dev/null 2>&1 || [ -x "${HOME}/.local/bin/mise" ]; then
+    install_args+=(--install-mise)
+  fi
+  "${root}/install.sh" "${install_args[@]}"
+  printf 'Dotfiles updated: %s -> %s. Open a new terminal to load it.\n' "$before" "$after"
+}
+
+# Wrapped in main so bash has read the whole script before the update replaces this file.
+main "$@"

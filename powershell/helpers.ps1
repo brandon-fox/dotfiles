@@ -1,5 +1,128 @@
 # Cross-platform PowerShell helper functions for brandon-fox/dotfiles.
 
+# Pinned release, verified by sha256. Bump with MISE_VERSION and hashes in bin/dotfiles-mise-bootstrap
+# from https://github.com/jdx/mise/releases/download/v<version>/SHASUMS256.txt
+$DotfilesMiseVersion = "2026.12.6"
+$DotfilesMiseSha256 = @{
+    "windows-x64"   = "fb7f1e496c64343c94170e21a21a2d8ec944df98930c3b608d043ed4281a85b2"
+    "windows-arm64" = "73a65913a2c89a5b51b895409d29519f0faf358b196d17a2b03066aaed299246"
+}
+
+function Install-DotfilesMise {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$InstallDir)
+
+    $target = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "windows-arm64" } else { "windows-x64" }
+    $asset = "mise-v$DotfilesMiseVersion-$target.zip"
+    $base = if ($env:MISE_DOWNLOAD_BASE) { $env:MISE_DOWNLOAD_BASE } else { "https://github.com/jdx/mise/releases/download" }
+    $url = "$base/v$DotfilesMiseVersion/$asset"
+
+    $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("dotfiles-mise-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $workDir -Force | Out-Null
+    $zipPath = Join-Path $workDir $asset
+    $prevProgress = $ProgressPreference
+    try {
+        # Windows PowerShell 5.1 defaults to old TLS and slows large downloads with its progress bar.
+        $ProgressPreference = "SilentlyContinue"
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing -ErrorAction Stop
+
+        $expected = $DotfilesMiseSha256[$target]
+        $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+            throw "sha256 mismatch for ${asset}: expected $expected, got $actual"
+        }
+
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+        try {
+            foreach ($exe in @("mise.exe", "mise-shim.exe")) {
+                $entry = $zip.GetEntry("mise/bin/$exe")
+                if (-not $entry) { throw "$exe missing from $asset" }
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $workDir $exe), $true)
+            }
+        } finally {
+            $zip.Dispose()
+        }
+        # Move only complete files into place, mise.exe last, so an interrupted run can be repeated.
+        New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+        foreach ($exe in @("mise-shim.exe", "mise.exe")) {
+            Move-Item -LiteralPath (Join-Path $workDir $exe) -Destination (Join-Path $InstallDir $exe) -Force
+        }
+    } finally {
+        $ProgressPreference = $prevProgress
+        Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Output "Installed mise $DotfilesMiseVersion to $InstallDir"
+}
+
+function Get-DotfilesCommitsBehind {
+    # Commits the clone is behind origin/main, or $null when unknown (offline, not on main, no git).
+    param([string]$DotfilesDir = $env:DOTFILES_DIR)
+
+    if (-not $DotfilesDir -or -not (Test-Path -LiteralPath (Join-Path $DotfilesDir ".git"))) { return $null }
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $git) { return $null }
+    $prevEap = $ErrorActionPreference
+    $prevPrompt = $env:GIT_TERMINAL_PROMPT
+    try {
+        $ErrorActionPreference = "Continue"
+        $env:GIT_TERMINAL_PROMPT = "0"
+        $branch = & $git.Source -C $DotfilesDir symbolic-ref --short -q HEAD 2>$null
+        if ($branch -ne "main") { return $null }
+
+        # A blocked network can hang git for minutes, so give the fetch ten seconds.
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $git.Source
+        $psi.Arguments = "-C `"$DotfilesDir`" fetch --quiet origin main"
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardError = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        [void]$proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit(10000)) {
+            $proc.Kill()
+            return $null
+        }
+        if ($proc.ExitCode -ne 0) { return $null }
+
+        $count = & $git.Source -C $DotfilesDir rev-list --count HEAD..origin/main 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return [int]$count
+    } finally {
+        $ErrorActionPreference = $prevEap
+        $env:GIT_TERMINAL_PROMPT = $prevPrompt
+    }
+}
+
+function Update-Dotfiles {
+    # Fast-forward the clone to origin/main, then reinstall configs, agent context, and pinned tools.
+    [CmdletBinding()]
+    param(
+        [string]$HomeDir = "",
+        [string]$ProfilePath = ""
+    )
+    $root = if ($env:DOTFILES_DIR) { $env:DOTFILES_DIR } else { Split-Path -Parent $PSScriptRoot }
+    $branch = & git -C $root symbolic-ref --short -q HEAD
+    if ($branch -ne "main") {
+        throw "Dotfiles clone is on '$branch', not main. Nothing changed. Switch first: git -C `"$root`" switch main"
+    }
+    $before = & git -C $root rev-parse --short HEAD
+    & git -C $root fetch --quiet origin main
+    if ($LASTEXITCODE -ne 0) { throw "Could not reach origin. Nothing changed." }
+    & git -C $root merge --ff-only --quiet origin/main
+    if ($LASTEXITCODE -ne 0) {
+        throw "Local commits or edits in $root block the update. Nothing changed. Check: git -C `"$root`" status"
+    }
+    $after = & git -C $root rev-parse --short HEAD
+
+    $installArgs = @{ InstallMise = [bool](Resolve-MiseBinaryPath) }
+    if ($HomeDir) { $installArgs["HomeDir"] = $HomeDir }
+    if ($ProfilePath) { $installArgs["ProfilePath"] = $ProfilePath }
+    & (Join-Path $root "install.ps1") @installArgs
+    Write-Output "Dotfiles updated: $before -> $after. Open a new terminal to load it."
+}
+
 function Resolve-MiseBinaryPath {
     $app = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($app -and $app.Source) {
@@ -405,6 +528,11 @@ function Get-DotfilesStatus {
         }).Count
     }
 
+    $behind = Get-DotfilesCommitsBehind
+    if ($behind -and -not $AsJson) {
+        Write-Warning "Dotfiles are $behind commit(s) behind main. Run dupdate (Update-Dotfiles)."
+    }
+
     $status = [ordered]@{
         os              = "windows"
         pwsh            = $PSVersionTable.PSVersion.ToString()
@@ -421,6 +549,7 @@ function Get-DotfilesStatus {
         uvPath          = if ($uvCmd) { $uvCmd.Source } else { $null }
         agentsContextOk = [bool](Test-Path -LiteralPath $agentsMd -PathType Leaf)
         skillsCount     = $skillsCount
+        commitsBehind   = $behind
     }
 
     if ($AsJson) { return ($status | ConvertTo-Json -Depth 4) }
