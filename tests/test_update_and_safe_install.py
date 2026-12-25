@@ -84,6 +84,12 @@ class Box:
             fh.write("# released upstream\n")
         _git(self.upstream, "commit", "-q", "-am", "two")
 
+    def publish(self, version: str, *extra: str) -> None:
+        _git(self.upstream, "tag", *extra, f"v{version}")
+
+    def version(self) -> str:
+        return _git(self.clone, "describe", "--tags", "--exact-match")
+
     def edit(self, line: str) -> None:
         text = self.mise_config.read_text(encoding="utf-8")
         if self.mise_config.is_symlink():
@@ -120,11 +126,11 @@ class Box:
     def _ps_home(self) -> str:
         return f"-HomeDir '{self.home}' -ProfilePath '{self.home / 'profile.ps1'}'"
 
-    def install(self) -> subprocess.CompletedProcess[str]:
+    def install(self, profile: str = "personal") -> subprocess.CompletedProcess[str]:
         clone = to_bash_path(self.clone, BASH_EXE)
         res = self._run(
-            f'"{clone}/install.sh" --profile personal --yes',
-            f"& '{self.clone / 'install.ps1'}' -ProfileName personal {self._ps_home}",
+            f'"{clone}/install.sh" --profile {profile} --yes',
+            f"& '{self.clone / 'install.ps1'}' -ProfileName {profile} {self._ps_home}",
         )
         assert res.returncode == 0, res.stderr
         return res
@@ -252,6 +258,8 @@ def test_pinned_tools_use_the_active_profile(tmp_path: pathlib.Path) -> None:
     fake.chmod(0o755)
     update = f'"{box.clone}/bin/dotfiles-update"'
     assert "tools for personal" in box._run(update, "").stdout
+    box.release()
+    box.publish("0.3.0")
     assert "tools for work" in box._run(f"DOTFILES_PROFILE=work {update}", "").stdout
 
 
@@ -287,6 +295,96 @@ def test_doctor_reports_commits_behind_main(tmp_path: pathlib.Path, shell: str) 
     _git(box.clone, "switch", "-q", "main")
     shutil.move(box.upstream, tmp_path / "gone")
     assert box.commits_behind() is None
+
+
+@needs_bash
+def test_work_updates_come_only_from_releases(tmp_path: pathlib.Path) -> None:
+    box = Box(tmp_path, "bash")
+    box.install("work")
+    start = _git(box.clone, "rev-parse", "HEAD")
+    assert "No release" in box.update().stderr
+    assert box.commits_behind() is None
+
+    box.publish("0.9.0")
+    assert "v0.9.0" in box.update().stdout  # the clone on main already has this release
+    box.release()
+    _git(box.upstream, "tag", "v0.11.0-rc1")
+    assert box.commits_behind() == 0, "unreleased commits do not count"
+    box.mise_config.unlink()
+    res = box.update()
+    assert res.returncode == 0, res.stderr
+    assert "v0.9.0 is the newest release" in res.stdout
+    assert box.mise_config.is_file(), "an install that stopped halfway is repaired"
+    assert _git(box.clone, "rev-parse", "HEAD") == start
+
+    # Neither unreleased code nor a withdrawn release stays on the machine
+    _git(box.clone, "merge", "-q", "--ff-only", "origin/main")
+    _git(box.clone, "tag", "v0.9.5")
+    (box.home / ".config/dotfiles/profile").write_text("personal\n", encoding="utf-8")
+    local_env = box.home / ".config/dotfiles/local.env"
+    local_env.write_text('export DOTFILES_PROFILE="work"\n', encoding="utf-8")
+    res = box.update()
+    assert res.returncode == 0, res.stderr
+    assert box.version() == "v0.9.0"
+
+    box.publish("0.10.0")  # sorts after 0.9.0 only as a version
+    assert box.commits_behind() == 1
+    res = box.update()
+    assert res.returncode == 0, res.stderr
+    assert "v0.9.0 -> v0.10.0" in res.stdout
+    assert box.version() == "v0.10.0"
+    assert "# released upstream" in (box.clone / "config/mise/config.toml").read_text("utf-8")
+    assert box.commits_behind() == 0, "a release checkout is not on main"
+
+
+@needs_bash
+def test_work_update_changes_nothing_when_unsafe(tmp_path: pathlib.Path) -> None:
+    box = Box(tmp_path, "bash")
+    box.publish("0.3.0")
+    _git(box.clone, "fetch", "-q", "--tags")
+    box.install("work")
+    start = _git(box.clone, "rev-parse", "HEAD")
+    box.release()
+
+    def refused(reason: str) -> None:
+        head = _git(box.clone, "rev-parse", "HEAD")
+        res = box.update()
+        assert res.returncode != 0
+        assert reason in res.stderr and "Nothing changed" in res.stderr
+        assert _git(box.clone, "rev-parse", "HEAD") == head
+
+    box.publish("0.3.0", "-f")
+    refused("changed after it was published")
+    _git(box.upstream, "tag", "-f", "v0.3.0", start)
+
+    tracked = box.clone / "README.md"
+    tracked.write_text(tracked.read_text("utf-8") + "mine\n", encoding="utf-8")
+    refused("edits")  # also with nothing newer to move to
+    box.publish("0.4.0")
+    refused("edits")
+    _git(box.clone, "checkout", "-q", "README.md")
+    _git(box.clone, "commit", "-q", "--allow-empty", "-m", "local work")
+    refused("Local commits")
+    _git(box.clone, "switch", "-q", "-c", "topic", start)
+    refused("topic")
+    _git(box.clone, "switch", "-q", "--detach", start)
+    shutil.move(box.upstream, tmp_path / "gone")
+    refused("reach origin")
+
+
+@needs_pwsh
+def test_powershell_update_refuses_on_the_work_profile(tmp_path: pathlib.Path) -> None:
+    box = Box(tmp_path, "pwsh")
+    box.install("work")
+    box.release()
+    head = _git(box.clone, "rev-parse", "HEAD")
+    res = box.update()
+    assert res.returncode != 0
+    assert "dotfiles-update" in res.stdout + res.stderr
+    assert _git(box.clone, "rev-parse", "HEAD") == head
+    helpers = box.clone / "powershell" / "helpers.ps1"  # profile.ps1 sets the variable in a shell
+    status = f"$env:DOTFILES_PROFILE = 'work'; . '{helpers}'; Get-DotfilesStatus -AsJson"
+    assert json.loads(box._run("", status).stdout)["commitsBehind"] is None
 
 
 def test_mise_pins_match_between_bash_and_powershell() -> None:

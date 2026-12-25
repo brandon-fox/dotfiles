@@ -60,6 +60,8 @@ function Get-DotfilesCommitsBehind {
     # Commits the clone is behind origin/main, or $null when unknown (offline, not on main, no git).
     param([string]$DotfilesDir = $env:DOTFILES_DIR)
 
+    # The work profile follows releases, which only the bash commands know about (ADR 0011).
+    if ($env:DOTFILES_PROFILE -eq "work") { return $null }
     if (-not $DotfilesDir -or -not (Test-Path -LiteralPath (Join-Path $DotfilesDir ".git"))) { return $null }
     $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $git) { return $null }
@@ -103,6 +105,15 @@ function Update-Dotfiles {
         [string]$ProfilePath = ""
     )
     $root = if ($env:DOTFILES_DIR) { $env:DOTFILES_DIR } else { Split-Path -Parent $PSScriptRoot }
+    $configHome = if ($HomeDir) { Join-Path $HomeDir ".config" } elseif ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME ".config" }
+    $savedProfile = Join-Path $configHome "dotfiles/profile"
+    $activeProfile = $env:DOTFILES_PROFILE
+    if (-not $activeProfile -and (Test-Path -LiteralPath $savedProfile)) {
+        $activeProfile = (Get-Content -LiteralPath $savedProfile -Raw).Trim()
+    }
+    if ($activeProfile -eq "work") {
+        throw "The work profile updates only to published releases. Nothing changed. Run dotfiles-update in Git Bash."
+    }
     $branch = & git -C $root symbolic-ref --short -q HEAD
     if ($branch -ne "main") {
         throw "Dotfiles clone is on '$branch', not main. Nothing changed. Switch first: git -C `"$root`" switch main"

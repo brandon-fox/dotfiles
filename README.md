@@ -31,7 +31,7 @@ cd ~/.dotfiles
 ./install.sh --profile personal --install-mise
 ```
 
-Open a new terminal and run `ddoc` (PowerShell) or `dotfiles-doctor` to check the result. Run `dupdate` to update later. [Getting Started](docs/guides/getting-started.md) covers Git Bash, devcontainers, local overrides and removal.
+Open a new terminal and run `ddoc` (PowerShell) or `dotfiles-doctor` to check the result. Run `dupdate` to update later; a work machine then takes published releases only. [Getting Started](docs/guides/getting-started.md) covers Git Bash, devcontainers, local overrides and removal.
 
 ## What you get
 
@@ -58,6 +58,7 @@ Each record says what was chosen, what was rejected and why. Several name the co
 | [Public repo, private settings](docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md) | TLS checks are never turned off, and private values never enter git |
 | [What stays out](docs/adr/0007-minimalism-and-yagni-boundaries.md) | No editor configs, no shell frameworks, and a tested cap of three base tools |
 | [Specs that run](docs/adr/0009-openspec-change-workflow.md) | OpenSpec holds proposals, behave runs the scenarios, and CI fails when their names drift apart |
+| [Work follows releases](docs/adr/0011-work-updates-from-releases.md) | A work machine cannot send a fix back, so it only gets versions that passed every test |
 | [Which scanners earn a place](docs/adr/0008-oss-scanners-and-ci-automations.md) | Free tools with a direct signal, and a list of the ones turned down |
 | [Tools and alternatives](docs/adr/0006-tool-selections-and-alternatives.md) | Why mise, uv and starship over the usual options |
 

@@ -94,12 +94,22 @@ else
   errors=$((errors + 1))
 fi
 
-# Commits behind origin/main; "null" when unknown (offline, not on main, no git)
+# Commits behind origin/main, or behind the newest release on the work profile (ADR 0011).
+# "null" when unknown (offline, on another branch, no git).
+newest="origin/main"
+newest_name="main"
+fetch_refs=(main)
+on_branch="$(git -C "$DOTFILES_DIR" symbolic-ref --short -q HEAD 2>/dev/null || true)"
+if [ "${DOTFILES_PROFILE:-}" = work ]; then
+  newest_name="the newest release"
+  fetch_refs+=('refs/tags/v*:refs/tags/v*')
+  on_branch="${on_branch:-main}"  # a release is checked out without a branch
+fi
 commits_behind="null"
 if [ -n "$git_path" ] && [ -e "${DOTFILES_DIR}/.git" ] \
-  && [ "$(git -C "$DOTFILES_DIR" symbolic-ref --short -q HEAD 2>/dev/null || true)" = "main" ]; then
+  && [ "$on_branch" = "main" ]; then
   # A blocked network can hang git for minutes, so stop after ten seconds (macOS has no `timeout`)
-  GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES_DIR" fetch --quiet origin main >/dev/null 2>&1 &
+  GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES_DIR" fetch --quiet origin "${fetch_refs[@]}" >/dev/null 2>&1 &
   fetch_pid=$!
   ticks=0
   while kill -0 "$fetch_pid" 2>/dev/null && [ "$ticks" -lt 100 ]; do
@@ -108,7 +118,10 @@ if [ -n "$git_path" ] && [ -e "${DOTFILES_DIR}/.git" ] \
   done
   kill "$fetch_pid" 2>/dev/null || true
   if wait "$fetch_pid" 2>/dev/null; then
-    commits_behind="$(git -C "$DOTFILES_DIR" rev-list --count HEAD..origin/main 2>/dev/null || printf 'null')"
+    if [ "${DOTFILES_PROFILE:-}" = work ]; then
+      newest="$(git -C "$DOTFILES_DIR" tag --list 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+    fi
+    commits_behind="$(git -C "$DOTFILES_DIR" rev-list --count "HEAD..${newest:-no-release}" 2>/dev/null || printf 'null')"
   fi
   if [ "$commits_behind" != "null" ] && [ "$commits_behind" -gt 0 ]; then
     warnings=$((warnings + 1))
@@ -196,9 +209,9 @@ else
   printf '  mise             : %s (%s)\n' "${mise_path:-<not installed>}" "${mise_version:-n/a}"
   printf '  git              : %s (%s)\n' "${git_path:-<missing>}" "${git_email:-<no email>}"
   case "$commits_behind" in
-    null) printf '  Updates          : unknown (offline or not on main)\n' ;;
-    0) printf '  Updates          : up to date with main\n' ;;
-    *) printf '  Updates          : %s commit(s) behind main; run dotfiles-update\n' "$commits_behind" ;;
+    null) printf '  Updates          : unknown (offline, or not on %s)\n' "$newest_name" ;;
+    0) printf '  Updates          : up to date with %s\n' "$newest_name" ;;
+    *) printf '  Updates          : %s commit(s) behind %s; run dotfiles-update\n' "$commits_behind" "$newest_name" ;;
   esac
   printf '  python           : %s\n' "${python_path:-<not found>}"
   printf '  uv               : %s\n' "${uv_path:-<not found>}"

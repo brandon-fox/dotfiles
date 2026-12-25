@@ -30,7 +30,7 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   @mocked
   Scenario: Feature catalog, guides, and ADRs have valid relative links
     When I validate documentation structure and relative links
-    Then features F1 through F8, all guides, and ADRs 0001 through 0010 resolve cleanly
+    Then features F1 through F8, all guides, and ADRs 0001 through 0011 resolve cleanly
 
   @live
   Scenario: Prompt hides profile tag by default and shows it only when opted in

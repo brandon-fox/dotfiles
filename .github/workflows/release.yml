@@ -1,0 +1,32 @@
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: write  # creates the tag and the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish this commit if its tests passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
+            --jq '.check_runs[] | {name, conclusion, started_at}' > "${RUNNER_TEMP}/checks.json"
+          version="$(jq -s . "${RUNNER_TEMP}/checks.json" | python3 scripts/check_release.py)"
+          existing="$(git ls-remote origin "refs/tags/v${version}")"
+          if [[ -n "$existing" ]]; then
+            echo "v${version} already exists. Raise the version first." >&2
+            exit 1
+          fi
+          gh release create "v${version}" --target "$GITHUB_SHA" --title "v${version}" --generate-notes

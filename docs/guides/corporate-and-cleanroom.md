@@ -4,11 +4,15 @@ This guide covers using `brandon-fox/dotfiles` safely inside restricted corporat
 
 ## 1. Locked-Down Workstation Setup (Zero Admin, No Public Mixups)
 
-Install in `work` mode with zero privileged steps:
+Start from the newest release and install in `work` mode with zero privileged steps:
 
 ```bash
-./install.sh --profile work --skip-mise
+git clone https://github.com/brandon-fox/dotfiles.git ~/.dotfiles && cd ~/.dotfiles
+git switch --detach "$(git tag -l 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$')" \
+  && ./install.sh --profile work --skip-mise
 ```
+
+`dupdate` then moves this machine from release to release and never to unreleased changes on `main`. Without a newer release it only installs the current one again. It changes nothing if a release was altered after this machine fetched it, or if the clone has local commits or edits. To publish one, see "Publish a release" below.
 
 ```powershell
 .\install.ps1 -ProfileName work
@@ -79,3 +83,11 @@ Clear-ProxyEnv
 ## 4. Work Machines Only Receive
 
 A work machine installs and updates from this repo and never contributes back. Make changes on a personal machine, where CI tests the `work` profile with a private overlay and with no network or admin rights. See [ADR 0010](../adr/0010-governance-without-clean-rooms.md).
+
+## Publish a release
+
+1. Raise the version in `.claude-plugin/plugin.json`, `.antigravity-plugin/plugin.json`, `gemini-extension.json` and `CITATION.cff` together, and merge it.
+2. Use that version at home for a few days.
+3. On GitHub, open Actions, choose `release`, and press Run workflow on `main`. It publishes the newest commit on `main`, and only if that commit's tests passed.
+
+Turn on immutable releases once in the repository settings, so a published version can never change ([ADR 0011](../adr/0011-work-updates-from-releases.md)).
