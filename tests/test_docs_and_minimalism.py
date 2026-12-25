@@ -53,8 +53,8 @@ def test_feature_catalog_guides_and_adrs_complete() -> None:
         assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
         assert f"docs/guides/{guide}" in readme_text
 
-    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-8]-*.md"))
-    assert len(adrs) == 8
+    adrs = sorted((REPO_ROOT / "docs" / "adr").glob("000[1-9]-*.md"))
+    assert len(adrs) == 9
     for adr in adrs:
         text = adr.read_text(encoding="utf-8")
         assert "## Context" in text, f"{adr.name} missing ## Context"

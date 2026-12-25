@@ -40,6 +40,17 @@ jobs:
             shell/aliases.sh shell/functions.sh shell/prompt.sh
           python scripts/check_skills.py --strict
           python scripts/check_axioms.py
+          python scripts/check_openspec.py
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        with:
+          install: true
+          cache: false
+      - name: Validate OpenSpec changes and specs (strict)
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise exec -- openspec validate --all --strict
 
   links:
     permissions:

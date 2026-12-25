@@ -87,6 +87,7 @@ cd "$env:USERPROFILE\.dotfiles"
 - [ADR 0006: Tool Selections and Evaluated Alternatives](docs/adr/0006-tool-selections-and-alternatives.md)
 - [ADR 0007: Minimalism and YAGNI Boundaries](docs/adr/0007-minimalism-and-yagni-boundaries.md)
 - [ADR 0008: Free OSS Scanners and Value-Driven CI Automations](docs/adr/0008-oss-scanners-and-ci-automations.md)
+- [ADR 0009: OpenSpec Change Workflow over Executable Behave Specs](docs/adr/0009-openspec-change-workflow.md)
 
 ## Contributing Policy
 
