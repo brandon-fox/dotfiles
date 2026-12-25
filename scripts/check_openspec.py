@@ -12,7 +12,8 @@ import re
 import sys
 
 OPENSPEC_SCENARIO = re.compile(r"^####\s+Scenario:\s*(.+?)\s*$", re.MULTILINE)
-FEATURE_SCENARIO = re.compile(r"^\s*Scenario(?: Outline)?:\s*(.+?)\s*$", re.MULTILINE)
+FEATURE_SCENARIO = re.compile(r"^\s*(?:Scenario(?: Outline| Template)?|Example):\s*(.+?)\s*$")
+DOCSTRING_FENCES = ('"""', "```")
 MANUAL_SUFFIX = "(manual)"
 
 
@@ -22,16 +23,29 @@ def _spec_files(root: pathlib.Path) -> list[pathlib.Path]:
     files += [
         p
         for p in sorted((base / "changes").rglob("spec.md"))
-        if "archive" not in p.relative_to(base / "changes").parts
+        if p.relative_to(base / "changes").parts[0] != "archive"
     ]
     return files
+
+
+def _feature_scenarios(text: str) -> set[str]:
+    names: set[str] = set()
+    in_docstring = False
+    for line in text.splitlines():
+        if line.strip().startswith(DOCSTRING_FENCES):
+            in_docstring = not in_docstring
+            continue
+        match = None if in_docstring else FEATURE_SCENARIO.match(line)
+        if match:
+            names.add(match.group(1))
+    return names
 
 
 def unmapped_scenarios(root: pathlib.Path = pathlib.Path(".")) -> list[str]:
     feature_names = {
         name
         for feature in sorted((root / "tests" / "features").rglob("*.feature"))
-        for name in FEATURE_SCENARIO.findall(feature.read_text(encoding="utf-8"))
+        for name in _feature_scenarios(feature.read_text(encoding="utf-8"))
     }
     missing: list[str] = []
     for spec in _spec_files(root):

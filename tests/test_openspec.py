@@ -75,3 +75,35 @@ def test_openspec_cli_and_node_are_pinned_exactly() -> None:
         assert version.count(".") == 2 and version.replace(".", "").isdigit(), (name, version)
     assert data["env"]["OPENSPEC_TELEMETRY"] == "0"
     assert "openspec validate --all --strict" in data["tasks"]["lint"]["run"]
+
+
+def test_behave_scenario_aliases_count_as_matches(tmp_path: pathlib.Path) -> None:
+    for header in ("Example", "Scenario Template", "Scenario Outline"):
+        repo = _repo(
+            tmp_path,
+            "#### Scenario: widget is shiny\n",
+            f"Feature: d\n  {header}: widget is shiny\n",
+        )
+        assert check_openspec.unmapped_scenarios(repo) == [], header
+
+
+def test_scenario_text_inside_docstring_does_not_count(tmp_path: pathlib.Path) -> None:
+    feature = (
+        'Feature: d\n  Scenario: real\n    Given text\n      """\n'
+        '      Scenario: ghost\n      """\n'
+    )
+    repo = _repo(tmp_path, "#### Scenario: ghost\n", feature)
+    assert check_openspec.unmapped_scenarios(repo) == [
+        "openspec/changes/demo/specs/cap/spec.md: ghost"
+    ]
+
+
+def test_active_capability_named_archive_is_checked(tmp_path: pathlib.Path) -> None:
+    _write(
+        tmp_path / "openspec" / "changes" / "demo" / "specs" / "archive" / "spec.md",
+        "#### Scenario: kept\n",
+    )
+    _write(tmp_path / "tests" / "features" / "demo.feature", "Feature: demo\n")
+    assert check_openspec.unmapped_scenarios(tmp_path) == [
+        "openspec/changes/demo/specs/archive/spec.md: kept"
+    ]
