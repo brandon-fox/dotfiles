@@ -107,7 +107,7 @@ These commands manage the install itself:
 | Command | Purpose |
 | --- | --- |
 | `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, `NO_PROXY`, `mise`, `git`, and agent sync status |
-| `dotfiles-update` | Fast-forward to `main` and reinstall configs, agent context, and pinned tools (`dupdate`) |
+| `dotfiles-update` | Fast-forward to `main`, or to the newest release on the work profile, and reinstall configs, agent context, and pinned tools (`dupdate`) |
 | `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, agents context, skills, `mise` tasks, and doctor |
 | `dotfiles-agents [sync\|status\|list]` | Manage canonical `~/.config/agents/` and opt-in harness wiring (`dagents`) |
 | `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
@@ -130,7 +130,7 @@ Keep machine-local overrides strictly outside the cloned repository:
 
 ## 7. Updating
 
-Run `dupdate`. It stops without changing anything if the clone is not on `main` or has local commits. `dotfiles-doctor` and `ddoc` show how many commits you are behind.
+Run `dupdate`. It stops without changing anything if the clone is not on `main` or has local commits. On the work profile it moves to the newest release instead, see [Corporate Lockdowns & Overlays](corporate-and-cleanroom.md). `dotfiles-doctor` and `ddoc` show how many commits you are behind.
 
 ## 8. Switching Profiles or Uninstalling Cleanly
 

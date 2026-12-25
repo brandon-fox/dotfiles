@@ -30,5 +30,5 @@ alias gl='git log --oneline -n 20'  # show last 20 git commits
 alias gp='git pull --rebase --autostash'  # rebase-pull with autostash
 
 alias dotfiles-reload='if [ -n "${ZSH_VERSION:-}" ]; then . "${HOME}/.zshrc"; else . "${HOME}/.bashrc"; fi'  # reload interactive shell config
-alias dupdate='dotfiles-update'  # update dotfiles to main and reinstall
+alias dupdate='dotfiles-update'  # update dotfiles (work: newest release) and reinstall
 alias dagents='dotfiles-agents status'  # inspect canonical and opt-in agent context status

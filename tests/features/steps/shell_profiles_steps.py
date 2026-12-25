@@ -161,7 +161,7 @@ def step_assert_minimal_mise(context) -> None:
         assert base_tools.isdisjoint(context.mise_tools[prof]), prof
 
 
-@then("features F1 through F8, all guides, and ADRs 0001 through 0010 resolve cleanly")
+@then("features F1 through F8, all guides, and ADRs 0001 through 0011 resolve cleanly")
 def step_assert_docs_complete(context) -> None:
     assert context.broken_doc_links == [], context.broken_doc_links
     features_text = (REPO_ROOT / "docs" / "features.md").read_text(encoding="utf-8")
@@ -170,7 +170,7 @@ def step_assert_docs_complete(context) -> None:
     for guide in ("getting-started.md", "corporate-and-cleanroom.md", "agents-and-skills.md"):
         assert (REPO_ROOT / "docs" / "guides" / guide).is_file()
     adrs = sorted((REPO_ROOT / "docs" / "adr").glob("00*.md"))
-    assert len(adrs) == 10
+    assert len(adrs) == 11
 
 
 @when('I inspect the fallback and starship prompt configuration for profile "{profile}"')

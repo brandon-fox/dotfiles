@@ -1,7 +1,7 @@
 {
   "name": "dotfiles",
   "displayName": "Cross-Platform Dotfiles & Agent Skills",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Portable developer setup, global context, and agent skills: grill-me, spec-first-adr, mise-cross-platform, bootstrap, corp TLS, and hygiene",
   "repository": "https://github.com/brandon-fox/dotfiles",
   "license": "MIT"

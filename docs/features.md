@@ -4,7 +4,7 @@ What each feature does, what it promises, and where it stops. The linked `.featu
 
 | ID | Feature | Scenarios | Decision |
 | --- | --- | --- | --- |
-| **F1** | [Install and update](#install-and-update-f1) | [dotfiles_lifecycle](../tests/features/dotfiles_lifecycle.feature), [work_install](../tests/features/work_install.feature) | [ADR 0002](adr/0002-zero-dependency-bootstrap-and-overlays.md) |
+| **F1** | [Install and update](#install-and-update-f1) | [dotfiles_lifecycle](../tests/features/dotfiles_lifecycle.feature), [work_install](../tests/features/work_install.feature) | [ADR 0002](adr/0002-zero-dependency-bootstrap-and-overlays.md), [ADR 0011](adr/0011-work-updates-from-releases.md) |
 | **F2** | [Profiles and shells](#profiles-and-shells-f2) | [shell_and_profiles](../tests/features/shell_and_profiles.feature) | [ADR 0006](adr/0006-tool-selections-and-alternatives.md), [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md) |
 | **F3** | [Tasks for any repo](#tasks-for-any-repo-f3) | [tasks](../tests/features/tasks.feature) | [ADR 0001](adr/0001-layout-and-delegation.md) |
 | **F4** | [Private overlay and company TLS](#private-overlay-and-company-tls-f4) | [corporate_overlay](../tests/features/corporate_overlay.feature), [work_install](../tests/features/work_install.feature) | [ADR 0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md) |
@@ -18,8 +18,9 @@ What each feature does, what it promises, and where it stops. The linked `.featu
 [install.sh](../install.sh) and [install.ps1](../install.ps1) set up a machine, and `dupdate` keeps it current.
 
 - **Promises:** needs no admin rights and no package manager. Running it again changes nothing extra. It edits only a marked block in your shell files, and backs up an edited config before replacing it.
+- **Work machines:** on the `work` profile, `dupdate` moves only to published releases, and a release needs passing tests.
 - **Undo:** `./install.sh --uninstall` puts the original files back, keeps what you added since, and names anything left for you to clean up.
-- **Limits:** `--install-mise` does not work in Git Bash, so install mise from PowerShell there. Uninstall is for Linux and macOS; Windows has [manual steps](guides/getting-started.md#8-switching-profiles-or-uninstalling-cleanly). `dupdate` stops without changes if the clone is not on `main` or has local commits.
+- **Limits:** `--install-mise` does not work in Git Bash, so install mise from PowerShell there. Uninstall is for Linux and macOS; Windows has [manual steps](guides/getting-started.md#8-switching-profiles-or-uninstalling-cleanly). `dupdate` stops without changes if the clone is on another branch or has local commits. Work updates run in Bash or Zsh only, not in PowerShell.
 
 ## Profiles and shells (F2)
 

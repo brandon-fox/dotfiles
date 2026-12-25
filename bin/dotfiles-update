@@ -1,6 +1,43 @@
 #!/usr/bin/env bash
 # Fast-forward the clone to origin/main, then reinstall configs, agent context, and pinned tools.
+# The work profile moves to the newest release instead (ADR 0011).
 set -euo pipefail
+
+stop() {
+  printf '%s Nothing changed.%s\n' "$1" "${2:+ $2}" >&2
+  exit 1
+}
+
+move_to_newest_release() {
+  local root="$1" branch="$2" errors newest
+  case "$branch" in
+    main|"detached HEAD") ;;
+    *) stop "Dotfiles clone is on \"${branch}\", not a release." "Switch first: git -C \"${root}\" switch main" ;;
+  esac
+  # Without --force, git refuses to replace a release tag this machine already has.
+  # --prune forgets a release that was withdrawn.
+  if ! errors="$(LC_ALL=C git -C "$root" fetch --prune origin main 'refs/tags/v*:refs/tags/v*' 2>&1)"; then
+    case "$errors" in
+      *clobber*)
+        printf '%s\n' "$errors" >&2
+        stop "A release changed after it was published, which should never happen."
+        ;;
+      *) stop "Could not reach origin." ;;
+    esac
+  fi
+  newest="$(git -C "$root" tag --list 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+  [ -n "$newest" ] || stop "No release is published yet."
+  git -C "$root" diff --quiet HEAD ||
+    stop "Local edits in ${root} block the update." "Check: git -C \"${root}\" status"
+  if [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse "${newest}^{commit}")" ]; then
+    printf '%s is the newest release. Installing it again.\n' "$newest"
+    return
+  fi
+  git -C "$root" merge-base --is-ancestor HEAD "$newest" ||
+    git -C "$root" merge-base --is-ancestor HEAD origin/main ||
+    stop "Local commits in ${root} block the update." "Check: git -C \"${root}\" log"
+  git -C "$root" checkout --quiet --detach "$newest" || stop "Could not switch to ${newest}."
+}
 
 main() {
   case "${1:-}" in
@@ -15,9 +52,19 @@ main() {
       ;;
   esac
 
-  local root branch before after
+  local root branch before after profile
   root="${DOTFILES_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
   branch="$(git -C "$root" symbolic-ref --short -q HEAD || printf 'detached HEAD')"
+  # The profile a new shell would use, local.env included
+  # shellcheck source=/dev/null
+  profile="$(set +eu; export DOTFILES_DIR="$root"; . "${root}/shell/env.sh" >/dev/null 2>&1; printf '%s' "$DOTFILES_PROFILE")"
+  if [ "$profile" = work ]; then
+    before="$(git -C "$root" describe --tags --always)"
+    move_to_newest_release "$root" "$branch"
+    after="$(git -C "$root" describe --tags --always)"
+    reinstall "$root" "$before" "$after"
+    return
+  fi
   if [ "$branch" != "main" ]; then
     printf 'Dotfiles clone is on "%s", not main. Nothing changed. Switch first: git -C "%s" switch main\n' \
       "$branch" "$root" >&2
@@ -34,8 +81,11 @@ main() {
     return 1
   fi
   after="$(git -C "$root" rev-parse --short HEAD)"
+  reinstall "$root" "$before" "$after"
+}
 
-  local install_args=(--yes)
+reinstall() {
+  local root="$1" before="$2" after="$3" install_args=(--yes)
   if command -v mise >/dev/null 2>&1 || [ -x "${HOME}/.local/bin/mise" ]; then
     install_args+=(--install-mise)
   fi

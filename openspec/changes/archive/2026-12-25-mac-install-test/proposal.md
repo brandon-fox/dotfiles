@@ -2,7 +2,7 @@
 
 ## Why
 
-CI never installs a tool on a Mac, so the first real test of `install.sh --install-mise` would be a work machine that cannot send a fix back. Writing the test already found a gap: the installer ignored the company certificate in the overlay and only a new shell used it, so a first install behind a company proxy would fail. See [ADR 0002](../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md).
+CI never installs a tool on a Mac, so the first real test of `install.sh --install-mise` would be a work machine that cannot send a fix back. Writing the test already found a gap: the installer ignored the company certificate in the overlay and only a new shell used it, so a first install behind a company proxy would fail. See [ADR 0002](../../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md).
 
 ## What Changes
 

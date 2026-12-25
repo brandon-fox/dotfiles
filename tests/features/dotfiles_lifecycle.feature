@@ -49,3 +49,33 @@ Feature: Cross-platform dotfiles lifecycle
     Given an installed clone of the dotfiles repo
     And main has one new commit
     Then the doctor reports 1 commit behind
+
+  @live
+  Scenario: Work skips changes that are not released
+    Given a work clone on release "0.3.0"
+    And main has one new commit
+    When I run the update command
+    Then the update says "v0.3.0 is the newest release"
+    And the clone is on release "0.3.0"
+
+  @live
+  Scenario: Work moves to a new release
+    Given a work clone on release "0.3.0"
+    And main has one new commit
+    And release "0.4.0" is published
+    When I run the update command
+    Then the update says "v0.3.0 -> v0.4.0"
+    And the clone is on release "0.4.0"
+
+  @live
+  Scenario: A moved version is refused
+    Given a work clone on release "0.3.0"
+    And main has one new commit
+    And release "0.3.0" is moved to other code
+    When I run the update command
+    Then the update fails and names "v0.3.0"
+
+  Scenario: A release needs passing tests
+    Given a commit on main where the check "lint" failed
+    When I ask to publish it
+    Then the release is refused and names "lint"

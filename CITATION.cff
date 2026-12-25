@@ -8,6 +8,6 @@ authors:
     email: 32090240+brandon-fox@users.noreply.github.com
 repository-code: "https://github.com/brandon-fox/dotfiles"
 license: MIT
-version: 0.2.0
+version: 0.3.0
 date-released: "2026-12-10"
 abstract: "Cross-platform developer environment with profile-aware mise configs, global personal agent context, portable skills, and corporate TLS overlays."
