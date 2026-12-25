@@ -48,15 +48,23 @@ in_home plain ${HTTPS_PROXY:+"HTTPS_PROXY=$HTTPS_PROXY"} ${SSL_CERT_FILE:+"SSL_C
 check_tools plain
 
 # A proxy that opens every download and signs it again, as company networks do
+mitm=(uvx --no-build --python 3.13 --from "mitmproxy==${MITMPROXY_VERSION}" mitmdump)
+"${mitm[@]}" --version  # The first start on a Mac can be slow, so keep it apart from the wait below
 # shellcheck disable=SC2086
-uvx --no-build --python 3.13 --from "mitmproxy==${MITMPROXY_VERSION}" mitmdump --listen-host 127.0.0.1 --listen-port "$PORT" \
+PYTHONFAULTHANDLER=1 "${mitm[@]}" --listen-host 127.0.0.1 --listen-port "$PORT" \
   --set confdir="${WORK}/mitm" ${MITM_ARGS:-} > "${WORK}/proxy.log" 2>&1 &
 proxy_pid=$!
-for _ in $(seq 60); do
+for _ in $(seq 120); do
   ! grep -q "listening at" "${WORK}/proxy.log" || break
+  kill -0 "$proxy_pid" 2>/dev/null || break
   sleep 1
 done
-grep -q "listening at" "${WORK}/proxy.log" || { cat "${WORK}/proxy.log"; fail "the test proxy did not start"; }
+if ! grep -q "listening at" "${WORK}/proxy.log"; then
+  pkill -ABRT -f "listen-port ${PORT}" || true  # makes Python print where it is stuck
+  sleep 2
+  cat "${WORK}/proxy.log"
+  fail "the test proxy did not start"
+fi
 proxy="http://127.0.0.1:${PORT}"
 
 printf '\n== An unknown certificate is refused\n'
