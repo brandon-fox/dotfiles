@@ -2,7 +2,7 @@
 
 ## Why
 
-Specs already live in `tests/features/*.feature` as runnable behave scenarios, but there is no written change flow: proposals, task lists and spec deltas happen ad hoc in PR bodies. OpenSpec adds that flow (propose, apply, validate, archive). Its specs are prose that never runs, so copying the existing features into it would create a second source of truth that drifts. See [ADR 0009](../../../docs/adr/0009-openspec-change-workflow.md).
+Specs already live in `tests/features/*.feature` as runnable behave scenarios, but there is no written change flow: proposals, task lists and spec deltas happen ad hoc in PR bodies. OpenSpec adds that flow (propose, apply, validate, archive). Its specs are prose that never runs, so copying the existing features into it would create a second source of truth that drifts. See [ADR 0009](../../../../docs/adr/0009-openspec-change-workflow.md).
 
 ## What Changes
 
