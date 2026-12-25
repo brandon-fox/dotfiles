@@ -14,11 +14,15 @@ Install in `work` mode with zero privileged steps:
 .\install.ps1 -ProfileName work
 ```
 
+Preview with `--dry-run` first.
+
 Under `--profile work`:
+- On Linux and macOS, existing settings win. Git options set in `~/.gitconfig` keep their values, and an existing mise, starship or git ignore file is kept instead of being replaced. The installer names each file it keeps. Your overlay and `~/.config/git/config.local` still win over both.
+- A skill folder with the same name as one of these skills is kept in every profile.
 - `DOTFILES_NO_SUDO=1`, `DOTFILES_PROFILE=work`, and `MISE_ENV=work` are exported automatically.
 - `UV_NATIVE_TLS=true` enables OS certificate trust stores.
 - Base [config/mise/config.toml](../../config/mise/config.toml) + [config/mise/config.work.toml](../../config/mise/config.work.toml) install only minimal CLI/Python tooling (`uv`, `pipx:pre-commit`, `python`, `ruff`), leaving heavy or blocked tools absent unless added to `mise.local.toml`.
-- `work_push_guard` in [scripts/pre_push.py](../../scripts/pre_push.py) blocks accidental `git push` commands targeting `github.com/brandon-fox/*`, `First-ADE/*`, or `vindicta-platform/*`.
+- `work_push_guard` in [scripts/pre_push.py](../../scripts/pre_push.py) blocks accidental `git push` commands targeting `github.com/brandon-fox/*`, `First-ADE/*`, or `vindicta-platform/*`, where the pre-push hook is installed.
 
 ## 2. Create and Attach an External Private Overlay
 
