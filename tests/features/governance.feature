@@ -1,9 +1,4 @@
-Feature: Hermetic clean rooms and personal-agent governance
-
-  @live
-  Scenario: Hermetic clean-room suite verifies personal and simulated confidential corporate spaces
-    When I run dotfiles-cleanroom in process mode
-    Then the clean-room run succeeds for personal, confidential_work, and hygiene suites
+Feature: Leak checks, push guard, and personal-agent governance
 
   @mocked
   Scenario: Work profile blocks direct pushes to personal public GitHub remotes
@@ -15,11 +10,11 @@ Feature: Hermetic clean rooms and personal-agent governance
     Then the push guard allows the push
 
   @mocked
-  Scenario: Clean-room audit rejects confidential terms and internal hosts without printing secrets
-    Given a patch containing a confidential leak-scan term and an internal corp host
-    When I run dotfiles-cleanroom audit on that patch
-    Then the audit exits non-zero
-    And the confidential term is not echoed in the audit output
+  Scenario: Leak check rejects private terms and internal hosts without printing them
+    Given a file containing a confidential leak-scan term and an internal corp host
+    When I run the leak check on that file
+    Then the leak check fails
+    And the confidential term is not printed
 
   @mocked
   Scenario: Repository satisfies First-ADE axioms and SHA-pinned workflows

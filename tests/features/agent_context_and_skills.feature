@@ -5,7 +5,7 @@ Feature: Global personal agent context and portable skills
     Given an isolated temporary home directory
     When I install dotfiles with profile "personal"
     Then canonical agent context exists under ".config/agents/AGENTS.md"
-    And all 7 portable skills are synced to ".config/agents/skills"
+    And all 6 portable skills are synced to ".config/agents/skills"
     And opt-in harness directories ".claude", ".gemini", and ".codex" are not created
 
   @live
@@ -30,4 +30,4 @@ Feature: Global personal agent context and portable skills
   @mocked
   Scenario: Portable skill suite including grill-me passes strict validation
     When I run strict skill validation on the repository
-    Then strict skill validation passes for all 7 skills
+    Then strict skill validation passes for all 6 skills

@@ -38,14 +38,13 @@ Non-destructive guarantees ([scripts/sync_agents.py](../../scripts/sync_agents.p
 - `~/.gemini/config/skills.json` preserves pre-existing `entries` while ensuring `~/.config/agents/skills` is registered.
 - Skill directories record managed skill names in `.dotfiles-managed.json` so stale dotfiles skills clean up cleanly while unmanaged host or corporate skills inside `~/.claude/skills/` are never deleted.
 
-## 3. Portable 7-Skill Suite ([skills/](../../skills))
+## 3. Portable 6-Skill Suite ([skills/](../../skills))
 
 | Skill | When to Invoke | Key References / Checks |
 | --- | --- | --- |
 | **[grill-me](../../skills/grill-me/SKILL.md)** | Ambiguous features, scope tradeoffs, or architecture choices before writing specs or code | Dependency-ordered, one-question-at-a-time interview + [question-patterns.md](../../skills/grill-me/references/question-patterns.md) |
 | **[spec-first-adr](../../skills/spec-first-adr/SKILL.md)** | New behaviors or architectural decisions | Gherkin `.feature` spec + ADR in `docs/adr/` + [templates.md](../../skills/spec-first-adr/references/templates.md) |
 | **[mise-cross-platform](../../skills/mise-cross-platform/SKILL.md)** | `config/mise/config*.toml`, `tasks.toml`, PEP 723 `uv run --script` helpers | Minimal base `config.toml`, `config.<profile>.toml` layering, `--basetemp` Windows pytest isolation |
-| **[clean-room-contribute](../../skills/clean-room-contribute/SKILL.md)** | Contributing safely across personal and confidential corporate environments | `dotfiles-cleanroom test`, `export-patch`, `audit`, `work_push_guard` |
 | **[dotfiles-bootstrap](../../skills/dotfiles-bootstrap/SKILL.md)** | Fresh laptop, VM, devcontainer, or Windows PowerShell onboarding | `install.sh`, `install.ps1`, `dotfiles-verify`, `Test-DotfilesSetup` |
 | **[corp-tls-proxy-debug](../../skills/corp-tls-proxy-debug/SKILL.md)** | TLS intercept failures, `uv`/`pip`/`git`/`node` CA issues behind corporate proxies | `certs/ca-bundle.pem`, `NO_PROXY`, `proxy_status`, `dotfiles-doctor --strict` |
 | **[public-repo-hygiene](../../skills/public-repo-hygiene/SKILL.md)** | Pre-commit, pre-push, noreply signed commit, and First-ADE hygiene audits | `check_leaks.py`, `check_skills.py --strict`, `check_axioms.py`, `mise run pre-push` |

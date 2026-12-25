@@ -1,4 +1,4 @@
-"""Behave step definitions for agent context, portable skills, clean rooms, and governance."""
+"""Behave step definitions for agent context, portable skills, and governance."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import check_axioms  # noqa: E402
 import check_skills  # noqa: E402
-import cleanroom  # noqa: E402
 import pre_push  # noqa: E402
 from conftest import find_bash, isolated_bash_env, to_bash_path  # noqa: E402
 
@@ -95,11 +94,6 @@ def step_run_strict_skills(context) -> None:
     context.strict_skill_errors = check_skills.validate_skills(REPO_ROOT / "skills", strict=True)
 
 
-@when("I run dotfiles-cleanroom in process mode")
-def step_run_cleanroom_process(context) -> None:
-    context.cleanroom_report = cleanroom.run_process_cleanroom(REPO_ROOT)
-
-
 @given('a temporary repo with remote "{remote_url}"')
 def step_temp_repo_with_remote(context, remote_url: str) -> None:
     work = _ensure_workdir(context)
@@ -129,7 +123,7 @@ def step_eval_work_push_guard(context, profile: str) -> None:
             os.environ["PRE_COMMIT_REMOTE_URL"] = orig_env_url
 
 
-@given("a patch containing a confidential leak-scan term and an internal corp host")
+@given("a file containing a confidential leak-scan term and an internal corp host")
 def step_canary_patch(context) -> None:
     work = _ensure_workdir(context)
     canary = "_".join(("BDD", "CONFIDENTIAL", "CANARY", "7712"))
@@ -138,24 +132,22 @@ def step_canary_patch(context) -> None:
     terms.write_text(f"{canary}\n", encoding="utf-8")
     patch = work / "bdd.patch"
     patch.write_text(
-        f"+ secret={canary}\n+ url=https://svc.internal.corp/api\n",
+        f"+ secret={canary}\n+ url=https://svc.internal.corp/api\n",  # leak-guard: allow
         encoding="utf-8",
     )
     context.bdd_terms = terms
     context.bdd_patch = patch
 
 
-@when("I run dotfiles-cleanroom audit on that patch")
+@when("I run the leak check on that file")
 def step_run_audit_patch(context) -> None:
     proc = subprocess.run(
         [
             sys.executable,
-            str(REPO_ROOT / "scripts" / "cleanroom.py"),
-            "audit",
-            "--terms",
-            str(context.bdd_terms),
+            str(REPO_ROOT / "scripts" / "check_leaks.py"),
             str(context.bdd_patch),
         ],
+        env={**os.environ, "LEAK_SCAN_TERMS": str(context.bdd_terms)},
         capture_output=True,
         text=True,
         check=False,
@@ -177,14 +169,13 @@ def step_canonical_context_exists(context, rel_path: str) -> None:
     assert "Profile: Personal" in text
 
 
-@then('all 7 portable skills are synced to "{rel_dir}"')
-def step_all_7_skills_synced(context, rel_dir: str) -> None:
+@then('all 6 portable skills are synced to "{rel_dir}"')
+def step_all_skills_synced(context, rel_dir: str) -> None:
     root = context.home_dir / rel_dir
     expected = {
         "grill-me",
         "spec-first-adr",
         "mise-cross-platform",
-        "clean-room-contribute",
         "dotfiles-bootstrap",
         "corp-tls-proxy-debug",
         "public-repo-hygiene",
@@ -240,19 +231,11 @@ def step_work_skills_merged(context, rel_dir: str) -> None:
     assert (root / "private-helper" / "SKILL.md").is_file()
 
 
-@then("strict skill validation passes for all 7 skills")
+@then("strict skill validation passes for all 6 skills")
 def step_strict_skills_pass(context) -> None:
     assert context.strict_skill_errors == [], context.strict_skill_errors
     skills = [p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir()]
-    assert len(skills) == 7
-
-
-@then("the clean-room run succeeds for personal, confidential_work, and hygiene suites")
-def step_cleanroom_succeeds(context) -> None:
-    assert context.cleanroom_report["ok"] is True, context.cleanroom_report
-    suites = context.cleanroom_report["suites"]
-    for name in ("personal", "confidential_work", "axioms_and_hygiene"):
-        assert suites[name]["ok"] is True, suites[name]
+    assert len(skills) == 6
 
 
 @then("the push guard blocks the push")
@@ -265,12 +248,12 @@ def step_push_guard_allows(context) -> None:
     assert context.push_guard_failures == []
 
 
-@then("the audit exits non-zero")
+@then("the leak check fails")
 def step_audit_fails(context) -> None:
     assert context.audit_res.returncode != 0
 
 
-@then("the confidential term is not echoed in the audit output")
+@then("the confidential term is not printed")
 def step_audit_no_echo(context) -> None:
     combined = context.audit_res.stdout + context.audit_res.stderr
     assert context.canary_term not in combined

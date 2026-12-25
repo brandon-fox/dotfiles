@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import pathlib
-import subprocess
 import sys
 
 import pytest
@@ -27,7 +26,7 @@ def test_cleanroom_audit_catches_leaks_and_internal_domains_without_echo(
     bad_patch = "\n".join(
         [
             "From: Dev Person <dev@" + "corp-test.invalid>",
-            "+ url = https://billing.internal.corp/api",
+            "+ url = https://billing.internal.corp/api",  # leak-guard: allow
             f"+ key = {canary}",
             "+ email = personal.user" + "@gmail.com",
         ]
@@ -44,85 +43,6 @@ def test_cleanroom_audit_catches_leaks_and_internal_domains_without_echo(
         ]
     )
     assert cleanroom.audit_text(good_patch, source_name="patch", terms_path=terms_file) == []
-
-
-def test_cleanroom_export_patch_blocks_dirty_and_exports_clean(tmp_path: pathlib.Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "config", "user.name", "Brandon Fox"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.email", "32090240+brandon-fox@users.noreply.github.com"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-    target = repo / "app.txt"
-    target.write_text("line1\n", encoding="utf-8")
-    subprocess.run(["git", "add", "app.txt"], cwd=repo, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "commit", "-m", "chore: initial"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-
-    canary = "_".join(("PROJ", "CANARY", "1122"))
-    terms = tmp_path / "terms.txt"
-    terms.write_text(f"{canary}\n", encoding="utf-8")
-
-    target.write_text(f"line1\n{canary}\n", encoding="utf-8")
-    out_patch = tmp_path / "out.patch"
-    bad_proc = subprocess.run(
-        [
-            sys.executable,
-            str(REPO_ROOT / "scripts" / "cleanroom.py"),
-            "export-patch",
-            "--terms",
-            str(terms),
-            "--out",
-            str(out_patch),
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert bad_proc.returncode != 0
-    assert not out_patch.exists()
-
-    target.write_text("line1\nclean addition\n", encoding="utf-8")
-    good_proc = subprocess.run(
-        [
-            sys.executable,
-            str(REPO_ROOT / "scripts" / "cleanroom.py"),
-            "export-patch",
-            "--terms",
-            str(terms),
-            "--out",
-            str(out_patch),
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert good_proc.returncode == 0, good_proc.stderr
-    assert out_patch.is_file()
-    assert "clean addition" in out_patch.read_text(encoding="utf-8")
-
-
-def test_cleanroom_process_suite_passes(tmp_path: pathlib.Path) -> None:
-    report = cleanroom.run_process_cleanroom(REPO_ROOT)
-    assert report["ok"] is True, report
-    assert report["suites"]["personal"]["ok"] is True
-    assert report["suites"]["confidential_work"]["ok"] is True
-    assert report["suites"]["axioms_and_hygiene"]["ok"] is True
 
 
 def test_work_push_guard_blocks_personal_public_remotes(tmp_path: pathlib.Path) -> None:

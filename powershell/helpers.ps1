@@ -512,21 +512,6 @@ function Sync-DotfilesAgents {
     return [pscustomobject]$fallbackOut
 }
 
-function Invoke-DotfilesCleanRoom {
-    [CmdletBinding()]
-    param(
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$CleanArgs
-    )
-    $dotfilesRoot = if ($env:DOTFILES_DIR) { $env:DOTFILES_DIR } else { Split-Path -Parent $PSScriptRoot }
-    $scriptPath = Join-Path $dotfilesRoot "scripts\cleanroom.py"
-    if (-not $CleanArgs -or $CleanArgs.Count -eq 0) { $CleanArgs = @("test") }
-    $pyExe = Resolve-DotfilesPython
-    if ($pyExe) { & $pyExe $scriptPath @CleanArgs; return }
-    if (Get-Command uv -ErrorAction SilentlyContinue) { & uv run --script $scriptPath @CleanArgs; return }
-    throw "python3, python, or uv is required to run Invoke-DotfilesCleanRoom"
-}
-
 function Get-DotfilesStatus {
     [CmdletBinding()]
     param([switch]$AsJson)
@@ -628,10 +613,10 @@ function Test-DotfilesSetup {
             Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") -PathType Leaf
         }).Count
     }
-    if ($skillsCount -ge 7) {
+    if ($skillsCount -ge 6) {
         Add-Check "agents_skills" "pass" ("{0} skills synced" -f $skillsCount)
     } else {
-        Add-Check "agents_skills" "fail" ("Expected >=7 skills in {0} (found {1})" -f $agentsSkillsDir, $skillsCount)
+        Add-Check "agents_skills" "fail" ("Expected >=6 skills in {0} (found {1})" -f $agentsSkillsDir, $skillsCount)
     }
 
     $miseBin = Resolve-MiseBinaryPath
@@ -639,11 +624,11 @@ function Test-DotfilesSetup {
     else { Add-Check "mise_binary" "warn" "mise not installed" }
 
     $missingAliases = @()
-    foreach ($fn in @("mr", "mh", "ddoc", "dagents", "dclean")) {
+    foreach ($fn in @("mr", "mh", "ddoc", "dagents")) {
         if (-not (Get-Command $fn -ErrorAction SilentlyContinue)) { $missingAliases += $fn }
     }
     if ($missingAliases.Count -eq 0) {
-        Add-Check "aliases" "pass" "mr, mh, ddoc, dagents, dclean loaded"
+        Add-Check "aliases" "pass" "mr, mh, ddoc, dagents loaded"
     } else {
         Add-Check "aliases" "fail" ("Missing: " + ($missingAliases -join ", "))
     }

@@ -9,7 +9,7 @@
 5. **Single stdlib Python core & minimal base config**: Shared OS/shell/path/profile/overlay resolution lives once in [scripts/_dotfiles.py](../scripts/_dotfiles.py); CLI wrappers (`bin/dotfiles-skills`, PowerShell `Sync-DotfilesAgents`) delegate to `scripts/sync_agents.py` when Python is present with minimal zero-dependency fallbacks otherwise. Base `config/mise/config.toml` pins only universal task/hook tools (`uv`, `pipx:pre-commit`), while profile toolchains live in `config.<profile>.toml` (see [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md)).
 6. **Single-source check delegation**: Shared repo gates (`leak-scan`, `noreply-author`, and canonical `AGENTS.md`) are pinned to `brandon-fox/repo-template` via `scripts/_dotfiles.py` and `.pre-commit-config.yaml`, while `bin/dotfiles-leak-check` provides an offline fallback.
 7. **Canonical agent directory with opt-in harnesses**: `install.sh` and `install.ps1` always populate `${XDG_CONFIG_HOME}/agents/` (`AGENTS.md` + `skills/`). Harness directories (`~/.claude`, `~/.gemini`, `~/.codex`) are touched only when explicitly requested via `--agents` / `-Agents`.
-8. **Two-way clean-room isolation**: `work` profiles block direct pushes to personal public GitHub remotes, while `dotfiles-cleanroom` verifies sanitized patches and tests both personal and simulated confidential environments in scrubbed process and `--network=none` container sandboxes.
+8. **One-way work machines**: `work` profiles block pushes to personal public GitHub remotes, and nothing made there is contributed back. Behave scenarios install the work profile over a company-managed home, with a private overlay, and with no network or admin rights (see [ADR 0010](adr/0010-governance-without-clean-rooms.md)).
 
 ## Shell Load Order
 
@@ -32,7 +32,7 @@
 ### Windows PowerShell (`powershell/profile.ps1`)
 1. Resolves `DOTFILES_DIR`, `DOTFILES_PROFILE`, and `MISE_ENV`.
 2. Loads `~/.config/dotfiles/local.ps1` if present, resolves `DOTFILES_OVERLAY_DIR` and `LEAK_SCAN_TERMS`, and prepends `~/.local/bin` + `$DOTFILES_DIR\bin` to `PATH`.
-3. Loads `powershell/corp-tls.ps1`, activates `mise` / `starship` if available (keeping dotfiles bins ahead of `mise` shims), and loads `powershell/helpers.ps1` (`Sync-DotfilesAgents`, `Invoke-DotfilesCleanRoom`, `Get-DotfilesStatus`, `Test-DotfilesSetup`) and `powershell/aliases.ps1`.
+3. Loads `powershell/corp-tls.ps1`, activates `mise` / `starship` if available (keeping dotfiles bins ahead of `mise` shims), and loads `powershell/helpers.ps1` (`Sync-DotfilesAgents`, `Get-DotfilesStatus`, `Test-DotfilesSetup`) and `powershell/aliases.ps1`.
 4. Loads `${DOTFILES_OVERLAY_DIR}\profile.ps1` and `~/.config/dotfiles/local.post.ps1` if present.
 
 ## Agent Context & Skills Architecture (`scripts/sync_agents.py`)
@@ -47,14 +47,13 @@
    - `gemini`: `~/.gemini/GEMINI.md` + `~/.gemini/config/skills.json` + `~/.gemini/skills/`
    - `codex`: `~/.codex/AGENTS.md` + `~/.codex/skills/`
 
-## Clean-Room Verification & Governance (`scripts/cleanroom.py`)
+## Leak & Push Guards
 
-- **Process clean room (`--mode process`)**: Stages git-tracked files only and runs personal, simulated confidential corporate (canary term, CA PEM, `HTTP_PROXY`, overlay `context.md`, private skills, zero contamination, `work_push_guard`), and First-ADE hygiene suites inside a scrubbed environment.
-- **Container clean room (`--mode container`)**: Executes the process clean room inside an unprivileged, read-only rootfs, `--network=none` Docker container.
-- **Patch/file auditor (`audit` / `export-patch`)**: Rejects local home paths, secrets, `LEAK_SCAN_TERMS`, internal domain suffixes, and non-noreply emails without echoing matched confidential tokens.
+- **Leak check ([scripts/check_leaks.py](../scripts/check_leaks.py))**: Rejects home paths, secrets, non-noreply emails, internal hosts, and the terms in `LEAK_SCAN_TERMS`. Findings name the rule and the line, never the matched text.
+- **Push guard ([scripts/pre_push.py](../scripts/pre_push.py))**: Blocks pushes to personal public remotes when the profile is `work` or a corporate overlay is active.
 
 ## Documentation & Decisions
 
 - [Feature Catalog & Support Matrix](features.md)
-- Guides: [Getting Started](guides/getting-started.md), [Corporate Lockdowns & Clean Rooms](guides/corporate-and-cleanroom.md), [Agents & Skills](guides/agents-and-skills.md)
-- ADRs: [0001](adr/0001-layout-and-delegation.md), [0002](adr/0002-zero-dependency-bootstrap-and-overlays.md), [0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md), [0004](adr/0004-global-agent-context-and-portable-skills.md), [0005](adr/0005-personal-agent-governance-and-clean-rooms.md), [0006](adr/0006-tool-selections-and-alternatives.md), [0007](adr/0007-minimalism-and-yagni-boundaries.md), [0008](adr/0008-oss-scanners-and-ci-automations.md)
+- Guides: [Getting Started](guides/getting-started.md), [Corporate Lockdowns & Overlays](guides/corporate-and-cleanroom.md), [Agents & Skills](guides/agents-and-skills.md)
+- ADRs: [0001](adr/0001-layout-and-delegation.md), [0002](adr/0002-zero-dependency-bootstrap-and-overlays.md), [0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md), [0004](adr/0004-global-agent-context-and-portable-skills.md), [0005](adr/0005-personal-agent-governance-and-clean-rooms.md), [0006](adr/0006-tool-selections-and-alternatives.md), [0007](adr/0007-minimalism-and-yagni-boundaries.md), [0008](adr/0008-oss-scanners-and-ci-automations.md), [0009](adr/0009-openspec-change-workflow.md), [0010](adr/0010-governance-without-clean-rooms.md)

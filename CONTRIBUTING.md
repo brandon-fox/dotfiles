@@ -13,7 +13,7 @@ This repository serves as Brandon Fox's personal cross-platform workstation setu
 
 1. **Spec before code**: Behavior changes start in `tests/features/*.feature` and architectural boundary changes start in `docs/adr/`.
 2. **Signed & signed-off**: Commits must use `32090240+brandon-fox@users.noreply.github.com`, DCO sign-off (`git commit -s`), commit signatures (SSH or GitHub-verified API signing), conventional commit subjects, and `Co-Authored-By:` trailers when AI-assisted.
-3. **Clean-room verified**: Every change must pass `pre-commit run --all-files`, `mise run pre-push`, `dotfiles-cleanroom test --mode process`, and CI across Ubuntu (including `--network=none` clean-room container), macOS, and Windows (PowerShell + Git Bash).
+3. **Verified**: Every change must pass `pre-commit run --all-files`, `mise run pre-push`, and CI across Ubuntu, macOS, and Windows (PowerShell + Git Bash).
 
 ## Independence
 

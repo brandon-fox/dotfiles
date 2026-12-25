@@ -50,6 +50,7 @@ class CompanyHome:
     """A home folder that already holds employer settings."""
 
     def __init__(self, root: pathlib.Path, python: str | None = sys.executable) -> None:
+        self.repo = REPO_ROOT
         self.home = root / "ho#me"  # git reads an unquoted # as a comment
         self.bin = root / "bin"
         self.bin.mkdir()
@@ -101,7 +102,7 @@ class CompanyHome:
                 found[rel] = ("file", mode, path.read_bytes())
         return found
 
-    def run(self, script: str) -> subprocess.CompletedProcess[str]:
+    def run(self, script: str, sandbox: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
         assert BASH_EXE is not None
         env = isolated_bash_env(self.home, BASH_EXE)
         path = [d for d in env["PATH"].split(os.pathsep) if not shutil.which("mise", path=d)]
@@ -109,13 +110,17 @@ class CompanyHome:
         for var in [v for v in env if v.startswith("GIT_CONFIG")]:
             env.pop(var)
         env["GIT_CONFIG_SYSTEM"] = str(self.system)
+        if sandbox:  # sudo drops the environment and logs arguments, so pass no secrets
+            keep = ("PATH", "HOME", "XDG_", "GIT_CONFIG_SYSTEM", "LANG", "TERM")
+            passed = (f"{k}={v}" for k, v in env.items() if k.startswith(keep))
+            sandbox = (*sandbox, "env", "-i", *passed)
         return subprocess.run(
-            [BASH_EXE, "-c", script],
+            [*sandbox, BASH_EXE, "-c", script],
             cwd=self.home, env=env, capture_output=True, text=True, check=False,
         )
 
     def installer(self, args: str) -> subprocess.CompletedProcess[str]:
-        return self.run(f'"{to_bash_path(REPO_ROOT, BASH_EXE)}/install.sh" {args}')
+        return self.run(f'"{to_bash_path(self.repo, BASH_EXE)}/install.sh" {args}')
 
     def install(self, args: str = "--profile work --agents all --yes") -> str:
         res = self.installer(args)
@@ -300,6 +305,31 @@ def test_git_bash_still_updates_copies_from_an_older_install(tmp_path: pathlib.P
     res = box.run(f'MSYSTEM=MINGW64 "{REPO_ROOT}/install.sh" --profile work --yes')
     assert res.returncode == 0, res.stderr
     assert box.read(skill) != "older version\n"
+
+
+@pythons
+def test_a_skill_dropped_from_the_repo_is_removed(
+    tmp_path: pathlib.Path, python: str | None
+) -> None:
+    box = CompanyHome(tmp_path, python)
+    box.repo = tmp_path / "clone"
+    ignore = shutil.ignore_patterns(".git", ".venv", "*_cache", "__pycache__")
+    shutil.copytree(REPO_ROOT, box.repo, symlinks=True, ignore=ignore)
+    for name in ("dropped", "mine"):
+        box._write(box.repo / "skills" / name / "SKILL.md", f"{name}\n")
+    box.install()
+    skills = box.home / ".claude" / "skills"
+    assert (skills / "dropped" / "SKILL.md").is_file()
+    if POSIX:  # where skills are links, a real folder is the user's own
+        (skills / "mine").unlink()
+        box.file(".claude/skills/mine/SKILL.md", "my version\n")
+
+    shutil.rmtree(box.repo / "skills" / "dropped")
+    box.install()
+
+    assert not os.path.lexists(skills / "dropped")
+    assert (skills / "mine").is_dir()
+    assert (skills / "corp-tls-proxy-debug" / "SKILL.md").is_file()
 
 
 def test_files_of_an_unselected_agent_are_ignored(tmp_path: pathlib.Path) -> None:
