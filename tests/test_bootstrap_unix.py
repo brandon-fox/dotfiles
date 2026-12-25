@@ -73,7 +73,7 @@ def test_install_sh_idempotent_and_preserves_existing_rc(tmp_path: pathlib.Path)
 
     gitconfig_text = existing_gitconfig.read_text(encoding="utf-8")
     assert "name = Test User" in gitconfig_text
-    assert gitconfig_text.count("config/git/config") == 1
+    assert gitconfig_text.count('/config/git/config"') == 1
 
     profile_val = (fake_home / ".config" / "dotfiles" / "profile").read_text(encoding="utf-8")
     assert profile_val.strip() == "work"

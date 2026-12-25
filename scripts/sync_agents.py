@@ -16,6 +16,7 @@ Opt-in harnesses (--agents claude,gemini,codex | all | none):
 from __future__ import annotations
 
 import argparse
+import filecmp
 import json
 import os
 import re
@@ -80,7 +81,7 @@ def resolve_agents(
         if persist and not dry_run:
             agents_file.parent.mkdir(parents=True, exist_ok=True)
             payload = (",".join(parsed) + "\n") if parsed else ""
-            agents_file.write_text(payload, encoding="utf-8", newline="\n")
+            agents_file.write_bytes(payload.encode("utf-8"))
         return parsed
 
     env_agents = os.environ.get("DOTFILES_AGENTS")
@@ -125,8 +126,10 @@ def upsert_markdown_block(
     kept: list[str] = []
     if target_path.is_file():
         in_block = False
-        existing = target_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-        for line in existing.splitlines():
+        # surrogateescape carries bytes that are not UTF-8 through unchanged
+        existing = target_path.read_text(encoding="utf-8", errors="surrogateescape")
+        existing = existing.replace("\r\n", "\n")
+        for line in existing.split("\n"):
             stripped = line.strip()
             if stripped == BEGIN_MD:
                 in_block = True
@@ -136,6 +139,8 @@ def upsert_markdown_block(
                 continue
             if not in_block:
                 kept.append(line)
+        if in_block:
+            raise ValueError(f"{target_path} has a damaged dotfiles block; left as it was")
 
     while kept and kept[-1] == "":
         kept.pop()
@@ -150,7 +155,7 @@ def upsert_markdown_block(
 
     if not dry_run:
         target_path.parent.mkdir(parents=True, exist_ok=True)
-        target_path.write_text(rendered, encoding="utf-8", newline="\n")
+        target_path.write_bytes(rendered.encode("utf-8", errors="surrogateescape"))
     return rendered
 
 
@@ -209,6 +214,14 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
+def _same_tree(left: Path, right: Path) -> bool:
+    names = [{p.relative_to(root) for p in root.rglob("*")} for root in (left, right)]
+    files = [str(name) for name in names[0] if (left / name).is_file()]
+    # cmpfiles lists files it can't read as errors, so those count as different
+    _, differ, errors = filecmp.cmpfiles(left, right, files, shallow=False)
+    return names[0] == names[1] and not differ and not errors
+
+
 def sync_skills_dir(
     skills_map: dict[str, Path],
     target_dir: Path,
@@ -218,22 +231,38 @@ def sync_skills_dir(
 ) -> dict[str, list[str]]:
     marker_path = target_dir / MANAGED_MARKER_FILE
     prev_managed: list[str] = []
+    prev_copied = False
     if marker_path.is_file():
         try:
             payload = json.loads(marker_path.read_text(encoding="utf-8"))
             raw_list = payload.get("managed", [])
             if isinstance(raw_list, list):
                 prev_managed = [str(item) for item in raw_list]
+            prev_copied = payload.get("copied") is True
         except (json.JSONDecodeError, OSError):
             prev_managed = []
 
-    removed = [name for name in prev_managed if name not in skills_map]
-    synced = sorted(skills_map.keys())
     use_symlink = (
         sys.platform != "win32"
         and not force_copy
         and not os.environ.get("MSYSTEM")
     )
+
+    def is_ours(name: str) -> bool:
+        dest = target_dir / name
+        if dest.is_symlink():
+            return name in prev_managed or dest.resolve() == skills_map[name].resolve()
+        if not dest.exists():
+            return True
+        # Where skills are links, a real folder in that place is someone's own work
+        return name in prev_managed and (
+            prev_copied or not use_symlink or _same_tree(dest, skills_map[name])
+        )
+
+    removed = [name for name in prev_managed if name not in skills_map]
+    synced = sorted(name for name in skills_map if is_ours(name))
+    for name in sorted(set(skills_map) - set(synced)):
+        print(f"Kept your existing skill: {target_dir / name}", file=sys.stderr)
 
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -242,7 +271,9 @@ def sync_skills_dir(
             if stale.exists() or stale.is_symlink():
                 _remove_path(stale)
 
-        for name, src in sorted(skills_map.items()):
+        copied = False
+        for name in synced:
+            src = skills_map[name]
             dest = target_dir / name
             if dest.exists() or dest.is_symlink():
                 _remove_path(dest)
@@ -253,12 +284,10 @@ def sync_skills_dir(
                 except OSError:
                     pass
             shutil.copytree(src, dest)
+            copied = True
 
-        marker_path.write_text(
-            json.dumps({"managed": synced}, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        marker = json.dumps({"copied": copied, "managed": synced}, indent=2) + "\n"
+        marker_path.write_bytes(marker.encode("utf-8"))
 
     return {"synced": synced, "removed": removed}
 
@@ -281,10 +310,12 @@ def upsert_gemini_skills_json(
     if cfg_path.is_file():
         try:
             loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                data = loaded
-        except json.JSONDecodeError:
-            data = {}
+        except ValueError:
+            loaded = None
+        if not isinstance(loaded, dict):
+            print(f"Left {cfg_path} alone: it is not a JSON object", file=sys.stderr)
+            return cfg_path
+        data = loaded
 
     entries = data.get("entries")
     if not isinstance(entries, list):
@@ -292,17 +323,14 @@ def upsert_gemini_skills_json(
     normalized_existing = {
         item.get("path") for item in entries if isinstance(item, dict) and "path" in item
     }
-    if entry_str not in normalized_existing:
-        entries.append({"path": entry_str})
+    if entry_str in normalized_existing:
+        return cfg_path
+    entries.append({"path": entry_str})
     data["entries"] = entries
 
     if not dry_run:
         cfg_path.parent.mkdir(parents=True, exist_ok=True)
-        cfg_path.write_text(
-            json.dumps(data, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        cfg_path.write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
     return cfg_path
 
 

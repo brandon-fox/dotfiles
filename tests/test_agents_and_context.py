@@ -235,7 +235,7 @@ def test_skills_conf_copy_mode_dry_run_and_corrupt_json_recovery(
     assert "alpha-skill" in dry["skills"] and "beta-skill" in dry["skills"]
     assert not (xdg_cfg / "agents" / "AGENTS.md").exists()
 
-    # Live --copy sync produces real directories (not symlinks) and repairs malformed JSON
+    # Live --copy sync produces real directories (not symlinks) and leaves malformed JSON alone
     monkeypatch.setenv("HOME", str(home_dir))
     monkeypatch.setenv("USERPROFILE", str(home_dir))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_cfg))
@@ -252,8 +252,7 @@ def test_skills_conf_copy_mode_dry_run_and_corrupt_json_recovery(
 
     canon_alpha = xdg_cfg / "agents" / "skills" / "alpha-skill"
     assert canon_alpha.is_dir() and not canon_alpha.is_symlink()
-    g_data = json.loads(gemini_cfg.read_text(encoding="utf-8"))
-    assert any(e.get("path") == "~/.config/agents/skills" for e in g_data["entries"])
+    assert gemini_cfg.read_text(encoding="utf-8") == "{not json"
 
     assert sync_agents.main(["status", "--json", "--dotfiles-dir", str(REPO_ROOT)]) == 0
     status_out = json.loads(capsys.readouterr().out)
@@ -262,6 +261,14 @@ def test_skills_conf_copy_mode_dry_run_and_corrupt_json_recovery(
 
     assert sync_agents.main(["list", "--dotfiles-dir", str(REPO_ROOT)]) == 0
     assert "alpha-skill" in capsys.readouterr().out
+
+    # A shipped skill that changed still updates copies this tool made
+    (extra_a / "alpha-skill" / "SKILL.md").write_text(
+        '---\nname: "alpha-skill"\ndescription: "alpha two"\n---\n', encoding="utf-8"
+    )
+    assert sync_agents.main(["sync", "--dotfiles-dir", str(REPO_ROOT)]) == 0
+    assert "alpha two" in (canon_alpha / "SKILL.md").read_text(encoding="utf-8")
+    capsys.readouterr()
 
     # Deselecting back to none empties persisted agents while leaving canonical context intact
     assert sync_agents.main(["sync", "--agents", "none", "--dotfiles-dir", str(REPO_ROOT)]) == 0
