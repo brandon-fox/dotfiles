@@ -378,7 +378,10 @@ def test_work_profile_refuses_a_git_that_is_too_old(tmp_path: pathlib.Path) -> N
     fake = f'#!/bin/sh\nunset GIT_CONFIG_GLOBAL\nexec "{real}" "$@"\n'
     box._write(box.bin / "git", fake).chmod(0o755)
     before = box.tree()
-    assert "2.32" in box.installer("--profile work --yes").stderr
+    # Git for Windows puts its own git first when bash starts, so set PATH inside the shell
+    path = f'PATH="{to_bash_path(box.bin, BASH_EXE)}:$PATH"'
+    script = f'"{to_bash_path(REPO_ROOT, BASH_EXE)}/install.sh" --profile work --yes'
+    assert "2.32" in box.run(f"{path} {script}").stderr
     assert box.tree() == before
 
 
