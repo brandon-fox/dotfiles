@@ -22,7 +22,7 @@ Use this skill when tools (`git`, `curl`, `uv`, `pip`, `node`, `mise`) fail behi
 
 2. **Verify the corporate root CA bundle**:
    - Export or concatenate your organization's root + intermediate PEM certificates to:
-     `~/.config/dotfiles/certs/corp-ca-bundle.pem` (or `<overlay>/certs/ca-bundle.pem`).
+     `~/.config/dotfiles/certs/corp-ca-bundle.pem` (or `<overlay>/certs/ca-bundle.pem`). If the proxy leaves some sites alone, or you also work off the VPN, include the public roots too, because `curl`, `git` and `uv` then trust only this file.
    - Reload your shell so `shell/corp-tls.sh` (or `powershell/corp-tls.ps1`) exports `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, and `UV_SYSTEM_CERTS=true`.
 
 3. **Verify `NO_PROXY` hygiene**:

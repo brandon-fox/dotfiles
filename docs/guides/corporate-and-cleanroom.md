@@ -59,7 +59,7 @@ On Windows PowerShell:
 
 ## 3. Corporate CA Certificates & Proxy Hygiene
 
-When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export nine CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `MISE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_SYSTEM_CERTS`), covering `mise`, `uv` and `pip` automatically. `install.sh` uses the same certificate for its own downloads. When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
+When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export nine CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `MISE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_SYSTEM_CERTS`), covering `mise`, `uv` and `pip` automatically. `install.sh` uses the same certificate for its own downloads. If the proxy leaves some sites alone, or you also work off the VPN, include the public roots too, because `curl`, `git` and `uv` then trust only this file. When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
 
 Inspect or temporarily clear proxy variables using:
 

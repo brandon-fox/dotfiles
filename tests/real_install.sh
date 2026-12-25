@@ -49,7 +49,7 @@ check_tools plain
 
 # A proxy that opens every download and signs it again, as company networks do
 # shellcheck disable=SC2086
-uvx --from "mitmproxy==${MITMPROXY_VERSION}" mitmdump --listen-host 127.0.0.1 --listen-port "$PORT" \
+uvx --no-build --python 3.13 --from "mitmproxy==${MITMPROXY_VERSION}" mitmdump --listen-host 127.0.0.1 --listen-port "$PORT" \
   --set confdir="${WORK}/mitm" ${MITM_ARGS:-} > "${WORK}/proxy.log" 2>&1 &
 proxy_pid=$!
 for _ in $(seq 60); do
