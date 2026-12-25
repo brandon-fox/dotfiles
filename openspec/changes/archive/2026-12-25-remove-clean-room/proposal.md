@@ -2,7 +2,7 @@
 
 ## Why
 
-`scripts/cleanroom.py` simulates a corporate machine and exports audited patches from one. Nothing made at work can be contributed back, so the export has no user, and most of what the simulator installs is already tested elsewhere. See [ADR 0010](../../../docs/adr/0010-governance-without-clean-rooms.md), which replaces ADR 0005.
+`scripts/cleanroom.py` simulates a corporate machine and exports audited patches from one. Nothing made at work can be contributed back, so the export has no user, and most of what the simulator installs is already tested elsewhere. See [ADR 0010](../../../../docs/adr/0010-governance-without-clean-rooms.md), which replaces ADR 0005.
 
 ## What Changes
 
