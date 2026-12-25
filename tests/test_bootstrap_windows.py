@@ -144,7 +144,7 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
     assert status["overlayActive"] is True
     assert status["caBundleOk"] is True
     assert status["agentsContextOk"] is True
-    assert status["skillsCount"] >= 7
+    assert status["skillsCount"] >= 6
     assert "localhost" in status["noProxy"]
 
 

@@ -32,3 +32,17 @@ Feature: Installing on a company-managed machine is safe and reversible
     Given a home folder with company settings
     When I install the work profile
     Then a clone of the public repo cannot push but can still fetch
+
+  @live
+  Scenario: Private overlay content stays out of the clone
+    Given a home folder with company settings
+    And a copy of the repo and a private overlay
+    When I install the work profile with the private overlay
+    Then the agent folder holds the private rules and skill
+    And no file in the repo copy was added or changed
+
+  @live
+  Scenario: Work install needs no network and no admin rights
+    Given a home folder with company settings
+    When I install the work profile with no network and no admin rights
+    Then the installed setup passes its own checks

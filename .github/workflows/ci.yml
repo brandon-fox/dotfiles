@@ -117,12 +117,11 @@ jobs:
           mise trust "${GITHUB_WORKSPACE}/config/mise/config.toml" || true
           tasks_out="$(mise tasks ls)"
           echo "$tasks_out"
-          for expected in setup pre-push help init-agent-rules sync-agents cleanroom lint test bdd cleanroom-ci; do
+          for expected in setup pre-push help init-agent-rules sync-agents lint test bdd; do
             grep -q "$expected" <<< "$tasks_out"
           done
           mise run help
           mise run sync-agents -- --dry-run
-          mise run cleanroom -- test --mode process --json
       - name: Verify macOS Zsh interactive shell, prompt, and mise parity
         if: runner.os == 'macOS'
         shell: bash
@@ -269,15 +268,3 @@ jobs:
           Write-Output $verifyJson
           $verify = $verifyJson | ConvertFrom-Json
           if (-not $verify.ok) { throw "PS 5.1 Test-DotfilesSetup failed" }
-
-  cleanroom-container:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
-      - run: python scripts/cleanroom.py test --mode container --require-container --json

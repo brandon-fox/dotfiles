@@ -7,4 +7,3 @@ function ddoc { Get-DotfilesStatus @args } # show dotfiles environment status
 function dverify { Test-DotfilesSetup @args } # run local dotfiles setup confirmation
 function dupdate { Update-Dotfiles @args } # update dotfiles to main and reinstall
 function dagents { Sync-DotfilesAgents @args } # sync canonical and opt-in agent context and skills
-function dclean { Invoke-DotfilesCleanRoom @args } # run hermetic clean-room dotfiles verification

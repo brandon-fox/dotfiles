@@ -452,6 +452,16 @@ sync_skills_dir_posix() {
       placed="${placed}${name}"$'\n'
     done
   done
+  # Drop skills this repo no longer ships; a real folder among links is someone's own work
+  while IFS= read -r name; do
+    dest="${target_dir}/${name}"
+    [[ -n "$name" ]] || continue
+    [[ "$copied" == true || -L "$dest" ]] || continue
+    for root in "$@"; do
+      [[ ! -f "${root}/${name}/SKILL.md" ]] || continue 2
+    done
+    rm -rf "$dest"
+  done <<< "$managed"
   {
     printf '{\n  "copied": %s,\n  "managed": [\n' "$copying"
     printf '%s' "$placed" | sort -u | sed -e 's/.*/    "&",/' -e '$s/,$//'

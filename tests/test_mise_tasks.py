@@ -159,7 +159,7 @@ def test_init_agent_rules_handles_network_error(
 
 def test_tasks_toml_defines_all_tasks_with_existing_scripts() -> None:
     data = tomllib.loads((REPO_ROOT / "tasks.toml").read_text(encoding="utf-8"))
-    expected = {"setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"}
+    expected = {"setup", "pre-push", "help", "init-agent-rules", "sync-agents"}
     assert expected.issubset(set(data.keys()))
     for name in expected:
         task = data[name]
@@ -235,5 +235,5 @@ def test_live_mise_tasks_ls_when_mise_installed() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
-    for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"):
+    for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents"):
         assert name in proc.stdout

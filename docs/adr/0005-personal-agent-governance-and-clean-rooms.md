@@ -1,8 +1,7 @@
 # ADR 0005: Personal-Agent Governance and Hermetic Clean Rooms
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR 0010](0010-governance-without-clean-rooms.md)
 - **Date**: 2026-12-10
-- **Specs**: [tests/features/clean_room_and_governance.feature](../../tests/features/clean_room_and_governance.feature)
 
 ## Context
 

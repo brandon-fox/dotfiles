@@ -39,7 +39,7 @@ def test_default_sync_canonical_only_and_preserves_harnesses(
 
     assert res["agents"] == []
     assert (xdg_cfg / "agents" / "AGENTS.md").is_file()
-    assert len(res["skills"]) == 7
+    assert len(res["skills"]) == 6
     assert "grill-me" in res["skills"]
     assert not (home_dir / ".claude").exists()
     assert not (home_dir / ".gemini").exists()

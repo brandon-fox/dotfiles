@@ -10,14 +10,13 @@ Use this skill before committing or pushing to any public repository (`brandon-f
 ## Rules
 - Never bypass hooks with `--no-verify`.
 - Keep machine paths, private usernames, employer terms, and corporate domains out of tracked files and commit messages (store private terms in `~/.config/leak-scan/terms.txt` or `<overlay>/leak-scan/terms.txt`).
-- Never push directly from `DOTFILES_PROFILE=work` (or an attached corporate overlay) to personal public GitHub remotes; verify sanitized changes through `dotfiles-cleanroom` in a personal clean room.
+- Never push directly from `DOTFILES_PROFILE=work` (or an attached corporate overlay) to personal public GitHub remotes. Nothing made on a work machine is contributed back.
 
 ## Steps
 
-1. **Run the offline leak and clean-room audits**:
+1. **Run the offline leak check**:
    ```bash
    dotfiles-leak-check
-   dotfiles-cleanroom audit
    ```
    Optionally supply a local private regex denylist at `~/.config/dotfiles/leak-denylist.regex` and literal terms at `~/.config/leak-scan/terms.txt`.
 

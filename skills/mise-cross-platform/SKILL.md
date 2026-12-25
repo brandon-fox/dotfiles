@@ -36,4 +36,4 @@ Use this skill when adding or debugging `mise` configs (`config/mise/config*.tom
 
 ## Verification
 - Run `mise tasks ls` and `mise run help`.
-- Run `uv run pytest -v tests/test_mise_tasks.py` to verify cross-platform `setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`, and `cleanroom` task definitions and alias documentation.
+- Run `uv run pytest -v tests/test_mise_tasks.py` to verify cross-platform `setup`, `pre-push`, `help`, `init-agent-rules`, and `sync-agents` task definitions and alias documentation.

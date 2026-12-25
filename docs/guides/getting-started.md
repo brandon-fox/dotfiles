@@ -105,7 +105,6 @@ For contributors working directly on `brandon-fox/dotfiles`, repo-local [mise.to
 mise run lint          # ruff, check_skills --strict, check_leaks, check_lf, check_axioms
 mise run test          # uv run pytest -v
 mise run bdd           # uv run behave tests/features
-mise run cleanroom-ci  # process clean room verification
 ```
 
 ## 6. Customize Without Polluting the Public Repo

@@ -1,4 +1,7 @@
-"""Scan repository files for leaked local home paths, personal emails, keys, or secrets."""
+"""Scan files for leaked home paths, emails, secrets, internal hosts, and private terms.
+
+Findings name the rule and the line, never the matched text, so output is safe in a CI log.
+"""
 
 from __future__ import annotations
 
@@ -24,6 +27,19 @@ SECRET_PATTERNS = [
     ("github-fine-pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
     ("aws-access-key", re.compile(r"AKIA[0-9A-Z]{16}")),
 ]
+
+INTERNAL_HOST_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
+    r"\.(?:corp|internal|intranet|home\.arpa)(?![A-Za-z0-9-]|\.[A-Za-z0-9])",
+    re.I,
+)
+
+# Public names and reserved examples, not anyone's internal network.
+ALLOWED_HOST_RE = re.compile(
+    r"(?:.*\.docker\.internal|metadata\.google\.internal"
+    r"|(?:.*\.)?example\.(?:corp|internal|intranet))",
+    re.I,
+)
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 ALLOWED_EMAIL_DOMAINS = (
@@ -93,18 +109,23 @@ def scan_file(
 
     findings: list[str] = []
     for lineno, line in enumerate(text.splitlines(), start=1):
-        if "# leak-guard: allow" in line:
-            continue
-        for label, pat in [*HOME_PATH_PATTERNS, *SECRET_PATTERNS, *extra_patterns]:
+        # The private lists always apply; the allow comment only covers the built-in rules.
+        for label, pat in extra_patterns:
             if pat.search(line):
                 findings.append(f"{path}:{lineno}: matched {label}")
+        if "# leak-guard: allow" in line:
+            continue
+        for label, pat in [*HOME_PATH_PATTERNS, *SECRET_PATTERNS]:
+            if pat.search(line):
+                findings.append(f"{path}:{lineno}: matched {label}")
+        for match in INTERNAL_HOST_RE.finditer(line):
+            if not ALLOWED_HOST_RE.fullmatch(match.group(0)):
+                findings.append(f"{path}:{lineno}: matched internal-host")
         for match in EMAIL_RE.finditer(line):
             email = match.group(0).lower()
-            if email in ALLOWED_EXACT_EMAILS:
+            if email in ALLOWED_EXACT_EMAILS or email.endswith(ALLOWED_EMAIL_DOMAINS):
                 continue
-            if any(email.endswith(dom) for dom in ALLOWED_EMAIL_DOMAINS):
-                continue
-            findings.append(f"{path}:{lineno}: non-noreply email {email!r}")
+            findings.append(f"{path}:{lineno}: non-noreply email")
     return findings
 
 

@@ -77,8 +77,7 @@ def work_push_guard(
         print(
             "pre-push: blocked push to personal public remote while DOTFILES_PROFILE=work "
             "or a corporate overlay is active.\n"
-            "Sanitize and re-verify changes in a personal clean room via "
-            "`dotfiles-cleanroom audit` and `dotfiles-cleanroom test`.",
+            "Work machines only receive updates. Make the change on a personal machine.",
             file=sys.stderr,
         )
         return ["work-profile-public-push-guard"]

@@ -110,10 +110,10 @@ if [ -d "${XDG_CONFIG_HOME}/agents/skills" ]; then
   done
   unset _sd
 fi
-if [ "$synced_skills_count" -ge 7 ]; then
+if [ "$synced_skills_count" -ge 6 ]; then
   record_check "agents_skills" "pass" "${synced_skills_count} skills synced"
 else
-  record_check "agents_skills" "fail" "Expected >=7 skills in ${XDG_CONFIG_HOME}/agents/skills (found ${synced_skills_count})"
+  record_check "agents_skills" "fail" "Expected >=6 skills in ${XDG_CONFIG_HOME}/agents/skills (found ${synced_skills_count})"
 fi
 
 # 7. dotfiles-doctor health

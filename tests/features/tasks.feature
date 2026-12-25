@@ -66,7 +66,7 @@ Feature: dotfiles mise tasks
   @mocked
   Scenario: tasks.toml exposes all global mise tasks with valid scripts
     When I inspect tasks.toml
-    Then all six global tasks have descriptions and existing scripts
+    Then all five global tasks have descriptions and existing scripts
 
   @live
   Scenario: pre-push task delegates to repo-template and blocks on gate failure
