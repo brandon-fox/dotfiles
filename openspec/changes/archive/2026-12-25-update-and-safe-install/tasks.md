@@ -24,4 +24,4 @@
 
 ## Workflow follow-up
 
-- [ ] Archive this change after the PR merges
+- [x] Archive this change after the PR merges
