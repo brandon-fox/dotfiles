@@ -453,7 +453,9 @@ def test_first_install_downloads_with_the_company_certificate(tmp_path: pathlib.
     assert "company\ncompany\nsystem=true\n" in box.install(install)
 
     # An open shell still holds the old certificate, and this overlay folder cannot become a link
-    (box.home / ".config/dotfiles/overlay").unlink(missing_ok=True)
+    link = box.home / ".config/dotfiles/overlay"
+    if link.is_symlink():
+        link.unlink()  # Git Bash on Windows makes a folder in the first place
     box.file(".config/dotfiles/overlay/gitconfig", "")
     old = box.file("old.pem", "old\n")
     stale = f'export DOTFILES_CA_BUNDLE="{to_bash_path(old, BASH_EXE)}"; '
