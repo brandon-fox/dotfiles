@@ -455,7 +455,8 @@ sync_skills_dir_posix() {
   # Drop skills this repo no longer ships; a real folder among links is someone's own work
   while IFS= read -r name; do
     dest="${target_dir}/${name}"
-    [[ -n "$name" ]] && { [[ "$copied" == true || -L "$dest" ]]; } || continue
+    [[ -n "$name" ]] || continue
+    [[ "$copied" == true || -L "$dest" ]] || continue
     for root in "$@"; do
       [[ ! -f "${root}/${name}/SKILL.md" ]] || continue 2
     done
