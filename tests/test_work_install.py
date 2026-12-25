@@ -209,6 +209,9 @@ def test_uninstall_keeps_your_own_skill_link_and_overlay_setting(tmp_path: pathl
     box = CompanyHome(tmp_path)
     env = 'export DOTFILES_OVERLAY_DIR="/corp"\nexport Z=1\n'
     box.file(".config/dotfiles/local.env", env)
+    box.file(".config/agents/mine.md", "mine\n")  # someone else's folder is not an older install
+    gemini = '{"entries":[{"path":"~/company/agents/skills"}]}'
+    box.file(".gemini/config/skills.json", gemini)
     box.install()
     link = box.home / ".claude/skills/mise-cross-platform"
     link.unlink()
@@ -216,6 +219,7 @@ def test_uninstall_keeps_your_own_skill_link_and_overlay_setting(tmp_path: pathl
     box.uninstall()
     assert link.is_symlink()
     assert box.read(".config/dotfiles/local.env") == env
+    assert box.read(".gemini/config/skills.json") == gemini
 
 
 def test_uninstall_reports_what_it_cannot_undo(tmp_path: pathlib.Path) -> None:

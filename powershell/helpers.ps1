@@ -245,14 +245,23 @@ function Sync-DotfilesSkillTree {
             $oldPath = Join-Path $TargetDir $oldName
             if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Recurse -Force }
         }
-        # Written first, so a sync that stops half way still knows which folders are ours
-        $markerJson = ([ordered]@{ managed = @($syncedNames) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
-        Write-DotfilesUtf8NoBom -Path $markerPath -Content ($markerJson + "`n")
+        $writeMarker = {
+            param([string[]]$Names)
+            $json = ([ordered]@{ managed = @($Names) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
+            Write-DotfilesUtf8NoBom -Path $markerPath -Content ($json + "`n")
+        }
+        # Put each skill in place whole and record it at once, so a sync that stops half way can resume
+        $placed = @($prevManaged | Where-Object { $syncedNames -contains $_ })
         foreach ($skillName in $syncedNames) {
             $dest = Join-Path $TargetDir $skillName
+            $staged = "$dest.dotfiles-tmp"
+            if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+            Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $staged -Recurse -Force
             if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
-            Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $dest -Recurse -Force
+            Move-Item -LiteralPath $staged -Destination $dest
+            if ($placed -notcontains $skillName) { $placed += $skillName; & $writeMarker $placed }
         }
+        & $writeMarker $syncedNames
     }
 
     return [ordered]@{ synced = $syncedNames; removed = $removed }

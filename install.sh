@@ -503,7 +503,8 @@ sync_agents_posix() {
 }
 
 has_skills_entry() {
-  [[ -f "$GEMINI_JSON" ]] && grep -Fq 'agents/skills"' "$GEMINI_JSON"
+  # shellcheck disable=SC2088
+  grep -Fqs -e '"~/.config/agents/skills"' -e "\"$(git_path "$XDG_CONFIG_HOME")/agents/skills\"" "$GEMINI_JSON"
 }
 
 sync_agents() {
@@ -529,7 +530,7 @@ sync_agents() {
     ! has_skills_entry || json_was_ours=1
     if [[ "$AGENT_LIST" == *gemini* ]]; then
       make_dir "$(dirname "$GEMINI_JSON")"
-      save_original "$GEMINI_JSON" 'agents/skills"'
+      [[ "$json_was_ours" -eq 1 ]] || save_original "$GEMINI_JSON" "$MD_BEGIN"
     fi
   fi
 
@@ -738,7 +739,7 @@ uninstall_skills() {
       ours=0
       if [[ -L "$dest" ]]; then
         # Our links point into the clone or the overlay, unless either has moved since
-        case "$(readlink "$dest")" in "${DOTFILES_DIR}"/skills/*|"$overlay_dir"/*|"$overlay_real"/*) ours=1 ;; esac
+        case "$(readlink "$dest")" in "${DOTFILES_DIR}/skills/${name}"|"${overlay_dir}/skills/${name}"|"${overlay_real}/skills/${name}") ours=1 ;; esac
         if [[ ! -e "$dest" ]] && managed_skill_names "$dir" | grep -Fxq -- "$name"; then ours=1; fi
       elif [[ -d "$dest" ]] && managed_skill_names "$dir" | grep -Fxq -- "$name"; then
         for root in "${DOTFILES_DIR}/skills" "${overlay_dir}/skills"; do
@@ -822,6 +823,8 @@ check_editable
 # 1. Create base XDG directories
 FIRST_INSTALL=0
 [[ -f "${STATE}/manifest" ]] || FIRST_INSTALL=1
+OLDER_INSTALL=0
+! grep -Fqs -- "$MD_BEGIN" "${MD_FILES[0]}" || OLDER_INSTALL=1
 for dir in "${XDG_CONFIG_HOME}/dotfiles" "${XDG_CONFIG_HOME}/mise" "${XDG_CONFIG_HOME}/git" "${HOME}/.local/bin"; do
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '[dry-run] mkdir -p %s\n' "$dir"
@@ -829,8 +832,8 @@ for dir in "${XDG_CONFIG_HOME}/dotfiles" "${XDG_CONFIG_HOME}/mise" "${XDG_CONFIG
     make_dir "$dir"
   fi
 done
-if [[ "$FIRST_INSTALL" -eq 1 && "$DRY_RUN" -eq 0 && ! -d "${XDG_CONFIG_HOME}/agents" ]]; then
-  # Without our agent files this is a new home, so these can only be the person's own
+if [[ "$FIRST_INSTALL" -eq 1 && "$DRY_RUN" -eq 0 && "$OLDER_INSTALL" -eq 0 ]]; then
+  # On a home we never touched, these can only be the person's own
   save_original "${XDG_CONFIG_HOME}/dotfiles/profile" brandon-fox/dotfiles
   save_original "${XDG_CONFIG_HOME}/dotfiles/agents" brandon-fox/dotfiles
   save_original "${XDG_CONFIG_HOME}/dotfiles/local.env" brandon-fox/dotfiles
