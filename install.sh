@@ -138,7 +138,13 @@ RC_BEGIN="# >>> brandon-fox/dotfiles >>>"
 RC_END="# <<< brandon-fox/dotfiles <<<"
 MD_BEGIN="<!-- >>> brandon-fox/dotfiles >>> -->"
 MD_END="<!-- <<< brandon-fox/dotfiles <<< -->"
-GIT_INCLUDE="${DOTFILES_DIR}/config/git/config"
+OLD_GIT_INCLUDE="${DOTFILES_DIR}/config/git/config"
+
+git_path() {
+  # Git for Windows can't read Git Bash paths such as /c/dir from a config file.
+  if [[ -n "${MSYSTEM:-}" ]]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+GIT_INCLUDE="$(git_path "$OLD_GIT_INCLUDE")"
 RC_FILES=("${HOME}/.bashrc" "${HOME}/.bash_profile" "${HOME}/.zshrc" "${HOME}/.gitconfig")
 MD_FILES=("${XDG_CONFIG_HOME}/agents/AGENTS.md" "${HOME}/.claude/CLAUDE.md" "${HOME}/.gemini/GEMINI.md" "${HOME}/.codex/AGENTS.md")
 GEMINI_JSON="${HOME}/.gemini/config/skills.json"
@@ -194,7 +200,7 @@ strip_block() {
 strip_git() {
   # Print ~/.gitconfig without our blocks, or the unmarked include that older installs appended.
   # git may have added someone's own include inside our section, so carry those lines over.
-  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = ${GIT_INCLUDE}" '
+  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = ${GIT_INCLUDE}" -v old="	path = ${OLD_GIT_INCLUDE}" '
     $0 == begin { skip = 1; if (n && out[n] == "") n--; next }
     $0 == end { skip = 0; next }
     skip && ($0 == "[include]" || /\/(config\/git\/config|dotfiles\/overlay\/gitconfig|git\/config\.local)$/) { next }
@@ -202,7 +208,7 @@ strip_git() {
     { out[++n] = $0 }
     END {
       for (i = 1; i <= n; i++) {
-        if (out[i] == ours) {
+        if (out[i] == ours || out[i] == old) {
           if (kept[k] == "[include]" && out[i + 1] !~ /^[ \t]+[^ \t#;]/) {
             k--
             if (k && kept[k] == "") k--
@@ -304,7 +310,7 @@ upsert_block() {
       cat "${TMP_WORK}/block" "$old"
       # Your own overlay and local file go last, so they still win over everything above
       printf '\n%s\n[include]\n' "$begin"
-      printf '\tpath = %s\n' "${XDG_CONFIG_HOME}/dotfiles/overlay/gitconfig" "${XDG_CONFIG_HOME}/git/config.local"
+      printf '\tpath = %s\n' "$(git_path "${XDG_CONFIG_HOME}/dotfiles/overlay/gitconfig")" "$(git_path "${XDG_CONFIG_HOME}/git/config.local")"
       printf '%s\n' "$end"
     } > "$new"
   else
@@ -469,7 +475,7 @@ ensure_git_include() {
 
   # Leave an include from an older install where it is, unless this is a work machine
   if [[ "$ACTIVE_PROFILE" != work && -f "$gitconfig" ]] &&
-    grep -Fq "$GIT_INCLUDE" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
+    grep -Fq -e "$GIT_INCLUDE" -e "$OLD_GIT_INCLUDE" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
     return 0
   fi
 
