@@ -31,12 +31,12 @@ def _run_bash(context, cmd: str) -> subprocess.CompletedProcess[str]:
     return res
 
 
-@given('a local.env overriding DOTFILES_PROFILE to "{profile}" with custom UV_NATIVE_TLS')
+@given('a local.env overriding DOTFILES_PROFILE to "{profile}" with custom UV_SYSTEM_CERTS')
 def step_local_env_override(context, profile: str) -> None:
     cfg = context.home_dir / ".config" / "dotfiles"
     cfg.mkdir(parents=True, exist_ok=True)
     (cfg / "local.env").write_text(
-        f'export DOTFILES_PROFILE="{profile}"\nexport UV_NATIVE_TLS="false"\n',
+        f'export DOTFILES_PROFILE="{profile}"\nexport UV_SYSTEM_CERTS="false"\n',
         encoding="utf-8",
     )
 
@@ -49,7 +49,7 @@ def step_load_env_twice(context) -> None:
         f'source "{repo_bash}/shell/env.sh"; '
         f'source "{repo_bash}/shell/env.sh"; '
         'printf "PROFILE=%s\\nNOSUDO=%s\\nUV=%s\\nPATH=%s\\n" '
-        '"$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" "${UV_NATIVE_TLS:-}" "$PATH"'
+        '"$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" "${UV_SYSTEM_CERTS:-}" "$PATH"'
     )
     res = _run_bash(context, cmd)
     assert res.returncode == 0, res.stderr
@@ -111,11 +111,11 @@ def step_validate_docs(context) -> None:
     context.broken_doc_links = broken
 
 
-@then('DOTFILES_PROFILE is "{profile}" with DOTFILES_NO_SUDO "{no_sudo}" and UV_NATIVE_TLS "{uv}"')
-def step_assert_profile_env(context, profile: str, no_sudo: str, uv: str) -> None:
+@then('DOTFILES_PROFILE is "{profile}" with DOTFILES_NO_SUDO "{sudo}" and UV_SYSTEM_CERTS "{uv}"')
+def step_assert_profile_env(context, profile: str, sudo: str, uv: str) -> None:
     out = context.last_res.stdout
     assert f"PROFILE={profile}" in out, out
-    assert f"NOSUDO={no_sudo}" in out, out
+    assert f"NOSUDO={sudo}" in out, out
     assert f"UV={uv}" in out, out
 
 

@@ -3,9 +3,9 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   @live
   Scenario: Profile precedence and local.env profile override re-evaluate cleanly
     Given an isolated temporary home directory
-    And a local.env overriding DOTFILES_PROFILE to "work" with custom UV_NATIVE_TLS
+    And a local.env overriding DOTFILES_PROFILE to "work" with custom UV_SYSTEM_CERTS
     When I load the shell environment twice
-    Then DOTFILES_PROFILE is "work" with DOTFILES_NO_SUDO "1" and UV_NATIVE_TLS "false"
+    Then DOTFILES_PROFILE is "work" with DOTFILES_NO_SUDO "1" and UV_SYSTEM_CERTS "false"
     And DOTFILES_DIR bin appears only once on PATH
 
   @live

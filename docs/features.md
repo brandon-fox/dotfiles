@@ -76,7 +76,7 @@ Six skills in [skills/](../skills): `grill-me`, `spec-first-adr`, `mise-cross-pl
 | --- | --- | --- | --- | --- |
 | Windows PowerShell 5.1 and 7 | `install.ps1` | PowerShell | Copied | Yes, including mise and its tools on a clean home |
 | Git Bash on Windows | `install.sh` | Bash | Copied | Yes |
-| macOS | `install.sh` | Zsh, Bash | Linked | Intel only, without installing the tools |
+| macOS | `install.sh` | Zsh, Bash | Linked | Yes, on Intel. A real work install with its tools also runs on Apple silicon and Intel |
 | Linux | `install.sh` | Bash, Zsh | Linked | Yes, on Ubuntu, without installing the tools |
 | Devcontainers, Codespaces | `install.sh --yes` | Bash, Zsh | Linked | Profile detection only |
 | WSL2 | `install.sh` | Bash, Zsh | Linked | No, only the Ubuntu run |

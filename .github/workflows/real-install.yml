@@ -1,0 +1,38 @@
+name: real-install
+on:
+  pull_request:
+    paths:
+      - .github/workflows/real-install.yml
+      - bin/dotfiles-mise-bootstrap
+      - config/mise/**
+      - install.sh
+      - profiles/work.env
+      - shell/corp-tls.sh
+      - tests/real_install.sh
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  mac:
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]  # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the work profile with real downloads
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tests/real_install.sh

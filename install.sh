@@ -886,7 +886,26 @@ fi
 # 7. Sync canonical ~/.config/agents/ context & skills (and opt-in harnesses)
 sync_agents
 
-# 8. Optional user-space mise install & trust
+# 8. Optional user-space mise install & trust, with the same certificates a new shell will use
+if [[ -n "${DOTFILES_CA_BUNDLE:-}" && -r "${OVERLAY:-/nonexistent}/certs/ca-bundle.pem" ]]; then
+  # The shell that started us may still hold the certificate of the overlay this one replaces
+  old_ca="$DOTFILES_CA_BUNDLE"
+  for name in DOTFILES_CA_BUNDLE SSL_CERT_FILE MISE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE CURL_CA_BUNDLE \
+    NODE_EXTRA_CA_CERTS GIT_SSL_CAINFO PIP_CERT AWS_CA_BUNDLE; do
+    [[ "${!name:-}" != "$old_ca" ]] || unset "$name"
+  done
+fi
+for name in DOTFILES_OVERLAY_DIR DOTFILES_CA_BUNDLE HTTPS_PROXY UV_SYSTEM_CERTS; do
+  [[ "$DRY_RUN" -eq 0 ]] || break  # a preview runs nothing of yours
+  # shellcheck disable=SC1091
+  value="$(set +eu; . "${XDG_CONFIG_HOME}/dotfiles/local.env" >/dev/null 2>&1; printf '%s' "${!name:-}")"
+  [[ -z "$value" ]] || export "$name=$value"
+done
+DOTFILES_OVERLAY_DIR="${DOTFILES_OVERLAY_DIR:-${XDG_CONFIG_HOME}/dotfiles/overlay}"
+[[ -z "${DOTFILES_CA_BUNDLE:-}" || ! -r "${PWD}/${DOTFILES_CA_BUNDLE}" ]] || DOTFILES_CA_BUNDLE="${PWD}/${DOTFILES_CA_BUNDLE}"
+# shellcheck source=shell/corp-tls.sh
+. "${DOTFILES_DIR}/shell/corp-tls.sh"
+[[ "$ACTIVE_PROFILE" != work ]] || export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-true}"
 if [[ "$INSTALL_MISE" -eq 1 ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
     "${DOTFILES_DIR}/bin/dotfiles-mise-bootstrap" --dry-run

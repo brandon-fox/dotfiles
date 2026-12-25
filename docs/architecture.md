@@ -22,7 +22,7 @@
    - Prepends `${HOME}/.local/bin` and `${DOTFILES_DIR}/bin` to `PATH`.
 2. `shell/corp-tls.sh`
    - Resolves CA bundle (`$DOTFILES_CA_BUNDLE` -> `${DOTFILES_OVERLAY_DIR}/certs/ca-bundle.pem` -> `~/.config/dotfiles/certs/corp-ca-bundle.pem`).
-   - Exports standard TLS variables (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_NATIVE_TLS`).
+   - Exports standard TLS variables (`SSL_CERT_FILE`, `MISE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_SYSTEM_CERTS`).
    - Ensures `NO_PROXY` / `no_proxy` include `localhost,127.0.0.1,::1` when proxy variables are active.
 3. `shell/mise.sh`
    - Activates `mise` in interactive shells or adds shims to `PATH` in non-interactive shells.

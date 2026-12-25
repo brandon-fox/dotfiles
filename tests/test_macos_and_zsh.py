@@ -137,7 +137,7 @@ def test_zsh_interactive_work_profile_overlay_prompt_and_doctor(
         + 'printf "PROFILE=%s\\n" "$DOTFILES_PROFILE"; '
         + 'printf "MISE_ENV=%s\\n" "$MISE_ENV"; '
         + 'printf "NOSUDO=%s\\n" "${DOTFILES_NO_SUDO:-}"; '
-        + 'printf "UV_TLS=%s\\n" "${UV_NATIVE_TLS:-}"; '
+        + 'printf "UV_TLS=%s\\n" "${UV_SYSTEM_CERTS:-}"; '
         + 'printf "SSL=%s\\n" "${SSL_CERT_FILE:-}"; '
         + 'printf "NOPROXY=%s\\n" "${NO_PROXY:-}"; '
         + 'printf "OV_ENV=%s\\n" "${ZSH_OVERLAY_ENV:-no}"; '

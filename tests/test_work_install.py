@@ -471,6 +471,50 @@ def test_overlay_wins_over_company_settings_and_detaches(
     assert after == before if links else before.items() <= after.items()
 
 
+def test_first_install_downloads_with_the_company_certificate(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    overlay = tmp_path / "overlay"
+    box._write(overlay / "certs" / "ca-bundle.pem", "company\n")
+    show = 'cat "$MISE_EXTRA_CA_CERTS" "$CURL_CA_BUNDLE"; echo "system=$UV_SYSTEM_CERTS"'
+    fake = f'#!/bin/sh\n[ "$1" != install ] || {{ {show}; }}\n'
+    box._write(box.bin / "mise", fake).chmod(0o755)
+    attach = f'--overlay "{to_bash_path(overlay, BASH_EXE)}"'
+    install = f"--profile work {attach} --install-mise --yes"
+    assert "company\ncompany\nsystem=true\n" in box.install(install)
+
+    # An open shell still holds the old certificate, and this overlay folder cannot become a link
+    link = box.home / ".config/dotfiles/overlay"
+    if link.is_symlink():
+        link.unlink()  # Git Bash on Windows makes a folder in the first place
+    box.file(".config/dotfiles/overlay/gitconfig", "")
+    old = box.file("old.pem", "old\n")
+    stale = f'export DOTFILES_CA_BUNDLE="{to_bash_path(old, BASH_EXE)}"; '
+    stale += 'export MISE_EXTRA_CA_CERTS="$DOTFILES_CA_BUNDLE"; '
+    stale += 'export CURL_CA_BUNDLE="$DOTFILES_CA_BUNDLE"; '
+    script = f'"{to_bash_path(REPO_ROOT, BASH_EXE)}/install.sh"'
+    assert "company\ncompany\n" in box.run(f"{stale}{script} {install}").stdout
+
+    # A path relative to the current folder still works for the tools, which install from home
+    box.file("work/relative.pem", "relative\n")
+    relative = "cd work && DOTFILES_CA_BUNDLE=relative.pem "
+    plain = "--profile work --install-mise --yes"
+    assert "relative\nrelative\n" in box.run(f"{relative}{script} {plain}").stdout
+
+    # What local.env sets wins, as it does in a new shell
+    saved = 'export DOTFILES_CA_BUNDLE="$HOME/old.pem"\nexport UV_SYSTEM_CERTS=false\n'
+    box.file(".config/dotfiles/local.env", saved)
+    assert "old\nold\nsystem=false\n" in box.install(plain)
+
+    # A fallback in local.env keeps the value that is already set, and a preview runs none of it
+    fallback = 'export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-false}"\ntouch "$HOME/ran"\n'
+    box.file(".config/dotfiles/local.env", fallback)
+    preview = "--profile work --skip-mise --dry-run"
+    assert box.run(f"{script} {preview}").returncode == 0
+    assert not (box.home / "ran").exists()
+    kept = box.run(f"UV_SYSTEM_CERTS=true {script} {plain}")
+    assert "system=true\n" in kept.stdout
+
+
 def test_include_from_an_older_install_moves_only_on_a_work_machine(tmp_path: pathlib.Path) -> None:
     box = CompanyHome(tmp_path)
     include = f"[include]\n\tpath = {REPO_ROOT.as_posix()}/config/git/config\n"
