@@ -26,7 +26,9 @@ from tests.conftest import (
 
 BASH_EXE = find_bash()
 PWSH = find_powershell()
+# Newer git repacks in the background after a commit, which races the local clone that follows it.
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+GIT_CONFIG = (*GIT_ID, "-c", "maintenance.auto=false")
 
 needs_bash = pytest.mark.skipif(BASH_EXE is None, reason="No bash executable available")
 needs_pwsh = pytest.mark.skipif(PWSH is None, reason="No PowerShell available")
@@ -38,7 +40,7 @@ shells = pytest.mark.parametrize(
 
 def _git(cwd: pathlib.Path, *args: str) -> str:
     res = subprocess.run(
-        ["git", *GIT_ID, *args], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *GIT_CONFIG, *args], cwd=cwd, capture_output=True, text=True, check=False
     )
     assert res.returncode == 0, f"git {args}: {res.stderr}"
     return res.stdout.strip()
@@ -131,7 +133,8 @@ class Box:
         clone = to_bash_path(self.clone, BASH_EXE)
         helpers = self.clone / "powershell" / "helpers.ps1"
         return self._run(
-            f'"{clone}/bin/dotfiles-update"',
+            # Git Bash on Windows misreads a command that is only one quoted word.
+            f'exec "{clone}/bin/dotfiles-update"',
             f". '{helpers}'; Update-Dotfiles {self._ps_home}",
         )
 
