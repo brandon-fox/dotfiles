@@ -17,6 +17,7 @@ Use this skill before implementing any new capability, changing a contract, or a
 1. **Review existing decisions and specs**:
    - Inspect `AGENTS.md`, `docs/adr/`, and `tests/features/` (or `specs/`).
    - Determine whether the change introduces a new architectural boundary (requires an ADR) and/or new observable behavior (requires a `.feature` update).
+   - If the repository has an `openspec/` directory, open the change there first (`openspec new change <id>`: `proposal.md`, `tasks.md`, spec deltas) and keep each OpenSpec scenario name identical to its `.feature` scenario. Run `openspec validate --all --strict` before opening the PR.
 
 2. **Draft the ADR (`docs/adr/NNNN-slug.md`)**:
    - Follow the repository's ADR conventions: Title, Status (`Accepted` / `Proposed`), Date, linked specs, Context, Decision, Consequences, and optional Kill criterion.

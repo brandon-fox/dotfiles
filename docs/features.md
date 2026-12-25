@@ -25,6 +25,10 @@ This document defines the canonical feature surface (`F1`–`F8`) of `brandon-fo
 | **Git Bash (Windows)** | `./install.sh` | MSYS2 Bash | `personal` | Symlink-free copies (`MSYSTEM`) | `windows-latest` (`test`, `behave`) |
 | **Windows PowerShell 5.1 / 7+** | `.\install.ps1` | PowerShell / `pwsh` | `personal` | Symlink-free copies, UTF-8 no-BOM | `windows-latest` (`PSScriptAnalyzer`, `pwsh`, `powershell.exe` 5.1) |
 
+## Change Workflow
+
+New work starts as an OpenSpec change under [openspec/changes/](../openspec/changes/) and is checked by `openspec validate --all --strict`. The `.feature` files above stay the executable truth; [scripts/check_openspec.py](../scripts/check_openspec.py) fails when an OpenSpec scenario has no behave scenario of the same name. See [ADR 0009](adr/0009-openspec-change-workflow.md).
+
 ## Explicit Non-Goals (YAGNI)
 
 To keep startup fast and clean-room verification predictable, this repository intentionally excludes (see [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md)):
