@@ -876,7 +876,13 @@ fi
 # 7. Sync canonical ~/.config/agents/ context & skills (and opt-in harnesses)
 sync_agents
 
-# 8. Optional user-space mise install & trust
+# 8. Optional user-space mise install & trust, with the same certificates a new shell will use
+if [[ -n "$OVERLAY" || -z "${DOTFILES_OVERLAY_DIR:-}" ]]; then
+  DOTFILES_OVERLAY_DIR="${XDG_CONFIG_HOME}/dotfiles/overlay"
+fi
+# shellcheck source=shell/corp-tls.sh
+. "${DOTFILES_DIR}/shell/corp-tls.sh"
+[[ "$ACTIVE_PROFILE" != work ]] || export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-true}"
 if [[ "$INSTALL_MISE" -eq 1 ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
     "${DOTFILES_DIR}/bin/dotfiles-mise-bootstrap" --dry-run

@@ -51,7 +51,7 @@ Test-DotfilesSetup -Strict
 
 | Setup | Install Tool | Project Manifest | Run Commands | Corporate TLS Wiring |
 | --- | --- | --- | --- | --- |
-| **`uv`** (default for new repos) | Bundled in base [config/mise/config.toml](../../config/mise/config.toml) | `pyproject.toml` + `uv.lock` | `uv sync && uv run pytest` | `UV_NATIVE_TLS=true` + `SSL_CERT_FILE` |
+| **`uv`** (default for new repos) | Bundled in base [config/mise/config.toml](../../config/mise/config.toml) | `pyproject.toml` + `uv.lock` | `uv sync && uv run pytest` | `UV_SYSTEM_CERTS=true` + `SSL_CERT_FILE` |
 | **`pip` + `venv`** | Built into Python 3 (`python -m venv`) | `requirements*.txt` / `pyproject.toml` | `pip install -e ".[dev]"` inside active `.venv` | `PIP_CERT` + `SSL_CERT_FILE` |
 
 For repos with a `pyproject.toml`, `mise run pre-push` ([scripts/pre_push.py](../../scripts/pre_push.py)) uses `uv run` when the repo uses `uv` (`uv.lock` / `[tool.uv]` / `[dependency-groups]`), otherwise the `ruff`, `mypy`, `pytest`, and `behave` found on `PATH` (for example, inside an activated `.venv`).

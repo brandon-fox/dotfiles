@@ -20,13 +20,15 @@ _dotfiles_resolve_ca_bundle() {
 if _dotfiles_ca_path="$(_dotfiles_resolve_ca_bundle)"; then
   export DOTFILES_CA_BUNDLE="${_dotfiles_ca_path}"
   export SSL_CERT_FILE="${SSL_CERT_FILE:-${_dotfiles_ca_path}}"
+  # mise reads SSL_CERT_FILE on Linux only
+  export MISE_EXTRA_CA_CERTS="${MISE_EXTRA_CA_CERTS:-${_dotfiles_ca_path}}"
   export REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-${_dotfiles_ca_path}}"
   export CURL_CA_BUNDLE="${CURL_CA_BUNDLE:-${_dotfiles_ca_path}}"
   export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-${_dotfiles_ca_path}}"
   export GIT_SSL_CAINFO="${GIT_SSL_CAINFO:-${_dotfiles_ca_path}}"
   export PIP_CERT="${PIP_CERT:-${_dotfiles_ca_path}}"
   export AWS_CA_BUNDLE="${AWS_CA_BUNDLE:-${_dotfiles_ca_path}}"
-  export UV_NATIVE_TLS="${UV_NATIVE_TLS:-true}"
+  export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-true}"
 fi
 unset _dotfiles_ca_path
 unset -f _dotfiles_resolve_ca_bundle

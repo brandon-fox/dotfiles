@@ -6,4 +6,4 @@
 - [x] 1.4 Load the overlay and local git files once
 - [x] 1.5 Apply the git and skill fixes to PowerShell, and run the hook scripts on Python 3.9
 - [x] 1.6 Update the README, feature catalog, guides, and bootstrap skill
-- [ ] 1.7 Archive this change after the PR merges
+- [x] 1.7 Archive this change after the PR merges

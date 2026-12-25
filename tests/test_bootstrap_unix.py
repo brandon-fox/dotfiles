@@ -118,7 +118,7 @@ def test_interactive_shell_overlay_corp_tls_and_doctor(tmp_path: pathlib.Path) -
         'printf "OVERLAY=%s\\n" "${CORP_OVERLAY_LOADED:-no}"; '
         'printf "SSL=%s\\n" "${SSL_CERT_FILE:-}"; '
         'printf "NODE=%s\\n" "${NODE_EXTRA_CA_CERTS:-}"; '
-        'printf "UV=%s\\n" "${UV_NATIVE_TLS:-}"; '
+        'printf "UV=%s\\n" "${UV_SYSTEM_CERTS:-}"; '
         'printf "NOPROXY=%s\\n" "${NO_PROXY:-}"; '
         'corp_ping; '
         'dotfiles-doctor --json'

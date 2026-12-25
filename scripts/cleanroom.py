@@ -59,7 +59,7 @@ SCRUB_EXACT = {
     "GIT_SSL_CAINFO",
     "PIP_CERT",
     "AWS_CA_BUNDLE",
-    "UV_NATIVE_TLS",
+    "UV_SYSTEM_CERTS",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "ALL_PROXY",

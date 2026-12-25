@@ -441,6 +441,18 @@ def test_overlay_wins_over_company_settings_and_detaches(
     assert after == before if links else before.items() <= after.items()
 
 
+def test_first_install_downloads_with_the_company_certificate(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    overlay = tmp_path / "overlay"
+    box._write(overlay / "certs" / "ca-bundle.pem", "company\n")
+    show = 'cat "$MISE_EXTRA_CA_CERTS" "$CURL_CA_BUNDLE"; echo "system=$UV_SYSTEM_CERTS"'
+    fake = f'#!/bin/sh\n[ "$1" != install ] || {{ {show}; }}\n'
+    box._write(box.bin / "mise", fake).chmod(0o755)
+    attach = f'--overlay "{to_bash_path(overlay, BASH_EXE)}"'
+    out = box.install(f"--profile work {attach} --install-mise --yes")
+    assert "company\ncompany\nsystem=true\n" in out
+
+
 def test_include_from_an_older_install_moves_only_on_a_work_machine(tmp_path: pathlib.Path) -> None:
     box = CompanyHome(tmp_path)
     include = f"[include]\n\tpath = {REPO_ROOT.as_posix()}/config/git/config\n"

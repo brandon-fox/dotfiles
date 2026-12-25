@@ -2,7 +2,7 @@
 
 ## Why
 
-The work machine can never contribute back, so an install there must be reversible and must not be able to push. The first change, [safe-work-install](../archive/2026-12-25-safe-work-install/proposal.md), stopped the installer from overriding `~/.gitconfig`, but system-wide git values still lost, there was no way back, and a clone could push to the public accounts. See [ADR 0002](../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md) and [ADR 0003](../../../docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md).
+The work machine can never contribute back, so an install there must be reversible and must not be able to push. The first change, [safe-work-install](../2026-12-25-safe-work-install/proposal.md), stopped the installer from overriding `~/.gitconfig`, but system-wide git values still lost, there was no way back, and a clone could push to the public accounts. See [ADR 0002](../../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md) and [ADR 0003](../../../../docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md).
 
 ## What Changes
 

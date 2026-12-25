@@ -25,13 +25,14 @@ $resolvedCa = Resolve-DotfilesCaBundle
 if ($resolvedCa) {
     $env:DOTFILES_CA_BUNDLE = $resolvedCa
     if (-not $env:SSL_CERT_FILE) { $env:SSL_CERT_FILE = $resolvedCa }
+    if (-not $env:MISE_EXTRA_CA_CERTS) { $env:MISE_EXTRA_CA_CERTS = $resolvedCa }
     if (-not $env:REQUESTS_CA_BUNDLE) { $env:REQUESTS_CA_BUNDLE = $resolvedCa }
     if (-not $env:CURL_CA_BUNDLE) { $env:CURL_CA_BUNDLE = $resolvedCa }
     if (-not $env:NODE_EXTRA_CA_CERTS) { $env:NODE_EXTRA_CA_CERTS = $resolvedCa }
     if (-not $env:GIT_SSL_CAINFO) { $env:GIT_SSL_CAINFO = $resolvedCa }
     if (-not $env:PIP_CERT) { $env:PIP_CERT = $resolvedCa }
     if (-not $env:AWS_CA_BUNDLE) { $env:AWS_CA_BUNDLE = $resolvedCa }
-    if (-not $env:UV_NATIVE_TLS) { $env:UV_NATIVE_TLS = "true" }
+    if (-not $env:UV_SYSTEM_CERTS) { $env:UV_SYSTEM_CERTS = "true" }
 }
 
 function Add-NoProxyHosts {

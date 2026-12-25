@@ -120,7 +120,7 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
         "DOTFILES_CA_BUNDLE",
         "SSL_CERT_FILE",
         "NODE_EXTRA_CA_CERTS",
-        "UV_NATIVE_TLS",
+        "UV_SYSTEM_CERTS",
         "NO_PROXY",
     )
     for clear_key in clear_vars:

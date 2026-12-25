@@ -82,9 +82,9 @@ def test_env_sh_os_detection_profile_override_and_path_idempotency(tmp_path: pat
     cfg_dir.mkdir(parents=True)
     repo_bash = to_bash_path(REPO_ROOT, BASH_EXE)
 
-    # local.env switches profile to work while overriding UV_NATIVE_TLS back to false
+    # local.env switches profile to work while overriding UV_SYSTEM_CERTS back to false
     (cfg_dir / "local.env").write_text(
-        'export DOTFILES_PROFILE="work"\nexport UV_NATIVE_TLS="false"\n',
+        'export DOTFILES_PROFILE="work"\nexport UV_SYSTEM_CERTS="false"\n',
         encoding="utf-8",
     )
     # LEAK_SCAN_TERMS prefers overlay over user-level leak-scan/terms.txt
@@ -101,7 +101,7 @@ def test_env_sh_os_detection_profile_override_and_path_idempotency(tmp_path: pat
         f'source "{repo_bash}/shell/env.sh"; '
         'printf "OS=%s\\nPROF=%s\\nNOSUDO=%s\\nUV=%s\\nTERMS=%s\\nPATH=%s\\n" '
         '"$DOTFILES_OS" "$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" '
-        '"${UV_NATIVE_TLS:-}" "${LEAK_SCAN_TERMS:-}" "$PATH"'
+        '"${UV_SYSTEM_CERTS:-}" "${LEAK_SCAN_TERMS:-}" "$PATH"'
     )
     res = _run_bash(probe, fake_home, extra_env={"CODESPACES": "true"})
     assert res.returncode == 0, res.stderr

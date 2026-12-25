@@ -157,7 +157,7 @@ jobs:
                 source "$HOME/.zshrc"
                 printf "OS=%s\nPROFILE=%s\nNOSUDO=%s\nUV=%s\nENV_TAG=[%s]\n" \
                   "$DOTFILES_OS" "$DOTFILES_PROFILE" "${DOTFILES_NO_SUDO:-}" \
-                  "${UV_NATIVE_TLS:-}" "${DOTFILES_PROMPT_TAG:-}"
+                  "${UV_SYSTEM_CERTS:-}" "${DOTFILES_PROMPT_TAG:-}"
                 printf "TAG=[%s]\n" "$(_dotfiles_prompt_tag)"
                 if typeset -f _mise_hook_precmd >/dev/null 2>&1; then
                   _mise_hook_precmd

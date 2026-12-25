@@ -20,7 +20,7 @@ Under `--profile work`:
 - On Linux and macOS, existing settings win. Git options set in `~/.gitconfig` or system-wide keep their values, an existing GPG key keeps signing, and an existing mise, starship or git ignore file is kept instead of being replaced. The installer names each file it keeps. System-wide git values are copied at install time, so run `dupdate` or the installer again after your company changes them. Needs git 2.32 or newer. Your overlay and `~/.config/git/config.local` still win over all of these.
 - A skill folder with the same name as one of these skills is kept in every profile.
 - `DOTFILES_NO_SUDO=1`, `DOTFILES_PROFILE=work`, and `MISE_ENV=work` are exported automatically.
-- `UV_NATIVE_TLS=true` enables OS certificate trust stores.
+- `UV_SYSTEM_CERTS=true` enables OS certificate trust stores.
 - Base [config/mise/config.toml](../../config/mise/config.toml) + [config/mise/config.work.toml](../../config/mise/config.work.toml) install only minimal CLI/Python tooling (`uv`, `pipx:pre-commit`, `python`, `ruff`), leaving heavy or blocked tools absent unless added to `mise.local.toml`.
 - Git on Linux and macOS refuses pushes to the usual HTTPS and SSH addresses of `github.com/brandon-fox/*`, `First-ADE/*`, and `vindicta-platform/*`, from any clone and without hooks or Python. Fetching still works. This stops accidents: a separate push URL, a user name in the URL, an SSH host alias, or different capitals get past it. Shorthands from `url.*.insteadOf` are covered if they existed when you last ran the installer.
 - `work_push_guard` in [scripts/pre_push.py](../../scripts/pre_push.py) repeats that check where the pre-push hook is installed.
@@ -59,7 +59,7 @@ On Windows PowerShell:
 
 ## 3. Corporate CA Certificates & Proxy Hygiene
 
-When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export all eight standard CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_NATIVE_TLS`), covering `uv` and `pip` automatically. When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
+When `certs/ca-bundle.pem` (or `DOTFILES_CA_BUNDLE` or `~/.config/dotfiles/certs/corp-ca-bundle.pem`) exists, [shell/corp-tls.sh](../../shell/corp-tls.sh) and [powershell/corp-tls.ps1](../../powershell/corp-tls.ps1) export nine CA environment variables without ever weakening TLS verification (`SSL_CERT_FILE`, `MISE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `PIP_CERT`, `AWS_CA_BUNDLE`, `UV_SYSTEM_CERTS`), covering `mise`, `uv` and `pip` automatically. `install.sh` uses the same certificate for its own downloads. When `HTTP_PROXY` / `HTTPS_PROXY` is set, `localhost`, `127.0.0.1`, and `::1` are appended to `NO_PROXY` / `no_proxy` without duplicates.
 
 Inspect or temporarily clear proxy variables using:
 

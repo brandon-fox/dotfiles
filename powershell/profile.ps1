@@ -39,7 +39,7 @@ if (-not $env:MISE_ENV) {
 
 if ($env:DOTFILES_PROFILE -eq "work" -or $env:DOTFILES_PROFILE -eq "devcontainer") {
     $env:DOTFILES_NO_SUDO = "1"
-    if (-not $env:UV_NATIVE_TLS) { $env:UV_NATIVE_TLS = "true" }
+    if (-not $env:UV_SYSTEM_CERTS) { $env:UV_SYSTEM_CERTS = "true" }
 }
 
 # Load local machine overrides
