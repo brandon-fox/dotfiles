@@ -188,8 +188,47 @@ def test_uninstall_keeps_an_edited_config(tmp_path: pathlib.Path) -> None:
     starship.unlink()
     starship.write_text("# my prompt\n", encoding="utf-8")
     box.uninstall()
-    assert not starship.exists()
-    assert box.read(".config/starship.toml.bak") == "# my prompt\n"
+    assert box.read(".config/starship.toml") == "# my prompt\n"
+
+
+@pytest.mark.parametrize("profile", ["work", "personal"])
+def test_a_config_added_after_the_install_survives(tmp_path: pathlib.Path, profile: str) -> None:
+    box = CompanyHome(tmp_path)
+    box.install(f"--profile {profile} --yes")
+    (box.home / ".config/starship.toml").unlink()
+    box.file(".config/starship.toml", "# mine\n")
+    box.install(f"--profile {profile} --yes")
+    if profile == "work":
+        assert box.read(".config/starship.toml") == "# mine\n"
+    box.uninstall()
+    assert box.read(".config/starship.toml") == "# mine\n"
+
+
+@posix_only
+def test_uninstall_keeps_your_own_skill_link_and_overlay_setting(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    env = 'export DOTFILES_OVERLAY_DIR="/corp"\nexport Z=1\n'
+    box.file(".config/dotfiles/local.env", env)
+    box.install()
+    link = box.home / ".claude/skills/mise-cross-platform"
+    link.unlink()
+    link.symlink_to(tmp_path)
+    box.uninstall()
+    assert link.is_symlink()
+    assert box.read(".config/dotfiles/local.env") == env
+
+
+def test_uninstall_reports_what_it_cannot_undo(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    box.install("--profile work --yes")
+    box.file(".gemini/config/skills.json", '{"entries":[{"path":"~/.config/agents/skills"}]}')
+    script = f'"{to_bash_path(REPO_ROOT, BASH_EXE)}/install.sh" --uninstall'
+    before = box.tree()
+    res = box.run(f'XDG_CONFIG_HOME="$HOME/other" {script}')
+    assert res.returncode == 1
+    assert "XDG_CONFIG_HOME=" in res.stderr
+    assert box.tree() == before
+    assert "Remove it by hand" in box.uninstall()
 
 
 def test_dry_runs_change_nothing(tmp_path: pathlib.Path) -> None:
@@ -302,6 +341,47 @@ def test_ssh_signing_key_keeps_the_ssh_default(tmp_path: pathlib.Path) -> None:
     box.file(".gitconfig", "[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n")
     box.install()
     assert box.git("gpg.format") == "ssh"
+
+
+def test_signing_with_the_default_gpg_key_still_works(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    box.file(".gitconfig", "[commit]\n\tgpgsign = true\n")
+    box.install()
+    assert box.git("gpg.format") == "openpgp"
+
+
+def test_include_from_powershell_is_recognised(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    path = f"{to_bash_path(REPO_ROOT, BASH_EXE)}/config/git/defaults"
+    if not POSIX:
+        path = f"{REPO_ROOT.as_posix()}/config/git/defaults"
+    box.file(".gitconfig", f"[include]\r\n\tpath = {path}\r\n{GITCONFIG}")
+    box.install()
+    assert box.git("fetch.prune") == "false"
+    box.uninstall()
+    assert box.read(".gitconfig") == GITCONFIG
+
+
+def test_push_block_covers_url_shorthands(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    host = "git@" + "github.com:"
+    box.file(".gitconfig", f'[url "{host}"]\n\tinsteadOf = gh:\n')
+    box.install()
+    for url, blocked in (("gh:brandon-fox/x", True), ("gh:someone/x", False)):
+        shown = box.run(
+            f"rm -rf r; git init -q r; cd r; git remote add o {url}; git remote get-url --push o"
+        ).stdout
+        assert ("push-blocked" in shown) == blocked
+
+
+def test_work_profile_refuses_a_git_that_is_too_old(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    real = box.run("command -v git").stdout.strip()
+    fake = f'#!/bin/sh\nunset GIT_CONFIG_GLOBAL\nexec "{real}" "$@"\n'
+    box._write(box.bin / "git", fake).chmod(0o755)
+    before = box.tree()
+    assert "2.32" in box.installer("--profile work --yes").stderr
+    assert box.tree() == before
 
 
 @pytest.mark.parametrize("older", [False, True], ids=["new", "older-install"])

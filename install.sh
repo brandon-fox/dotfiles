@@ -216,7 +216,7 @@ strip_block() {
 strip_git() {
   # Print ~/.gitconfig without our blocks, or the unmarked include that older installs appended.
   # git may have added someone's own include inside our section, so carry those lines over.
-  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = $(git_path "$OLD_GIT_INCLUDE")" -v old="	path = ${OLD_GIT_INCLUDE}" \
+  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="path = $(git_path "$OLD_GIT_INCLUDE")" -v old="path = ${OLD_GIT_INCLUDE}" -v new="path = ${GIT_INCLUDE}" \
     -v work="path = \"$(git_path "$WORK_GIT")\"" -v last="path = \"$(git_path "${XDG_CONFIG_HOME}/git/config.local")\"" "$AWK_TRIM"'
     trim($0) == begin { skip = 1; first = 1; if (n && out[n] == "") n--; next }
     trim($0) == end { skip = 0; next }
@@ -227,10 +227,11 @@ strip_git() {
     { out[++n] = $0 }
     END {
       for (i = 1; i <= n; i++) {
-        if (out[i] == ours || out[i] == old) {
-          if (kept[k] == "[include]" && out[i + 1] !~ /^[ \t]+[^ \t#;]/) {
+        t = trim(out[i])
+        if (t == ours || t == old || t == new) {
+          if (trim(kept[k]) == "[include]" && out[i + 1] !~ /^[ \t]+[^ \t#;]/) {
             k--
-            if (k && kept[k] == "") k--
+            if (k && trim(kept[k]) == "") k--
           }
         } else kept[++k] = out[i]
       }
@@ -290,8 +291,16 @@ back_up() {
 }
 
 is_recorded_config() {
-  [[ -f "${STATE}/manifest" ]] && LC_ALL=C awk -F '\t' -v dest="$1" \
-    '$1 == "config" && $2 == dest { found = 1 } END { exit !found }' "${STATE}/manifest"
+  # With "backed-up" as $2, only when the original was moved to a backup.
+  [[ -f "${STATE}/manifest" ]] && LC_ALL=C awk -F '\t' -v dest="$1" -v backed="${2:-}" \
+    '$1 == "config" && $2 == dest && (backed == "" || $3 != "") { found = 1 } END { exit !found }' "${STATE}/manifest"
+}
+
+is_our_link() {
+  # True when $1 links to repo file $2, or to the same file in a clone that has since moved.
+  local target
+  target="$(readlink "$1" 2>/dev/null)" || return 1
+  [[ "$target" == "$2" || ( ! -e "$1" && "$target" == */"${2#"${DOTFILES_DIR}/"}" ) ]]
 }
 
 managed_configs() {
@@ -317,7 +326,7 @@ install_config_file() {
 
   # A work machine's own config wins; everywhere else it is backed up and replaced
   if [[ "$ACTIVE_PROFILE" == work && ( -e "$dest" || -L "$dest" ) ]] &&
-    ! is_recorded_config "$dest" && ! is_shipped_version "$dest" "$src"; then
+    ! is_our_link "$dest" "$src" && ! is_shipped_version "$dest" "$src"; then
     printf 'Kept your existing %s, so the dotfiles version is not used\n' "$dest"
     return 0
   fi
@@ -331,12 +340,15 @@ install_config_file() {
 
   # Never discard an edit: unedited older versions are in git, anything else gets its own backup
   BACKUP=""
-  if [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; then
+  if is_our_link "$dest" "$src" || { [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; }; then
     rm -f "$dest"
   elif [[ -e "$dest" || -L "$dest" ]]; then
     back_up "$dest"
   fi
-  is_recorded_config "$dest" || record "config	${dest}	${BACKUP}"
+  # Uninstall restores the first backup, even when a later install made it
+  if ! is_recorded_config "$dest" || { [[ -n "$BACKUP" ]] && ! is_recorded_config "$dest" backed-up; }; then
+    record "config	${dest}	${BACKUP}"
+  fi
 
   if [[ -n "${MSYSTEM:-}" ]] || ! ln -s "$src" "$dest" 2>/dev/null; then
     cp "$src" "$dest"
@@ -551,9 +563,13 @@ company_git() {
   (cd / && GIT_CONFIG_GLOBAL="$xdg" git config "$@" 2>/dev/null)
 }
 
+block_push() {
+  git config -f "$WORK_GIT" --add url./push-blocked-on-work-profile/.pushInsteadOf "$1"
+}
+
 write_work_git() {
   # Repeat company values for the keys we set, because ~/.gitconfig outranks system-wide files.
-  local key value owner prefix
+  local key value owner prefix base alias aliases
   : > "$WORK_GIT"
   while IFS= read -r key; do
     [[ "$key" != include.path ]] || continue
@@ -566,16 +582,33 @@ write_work_git() {
     elif [[ "$key" == gpg.format ]]; then
       # A GPG key needs no format of its own, and our ssh default would break signing with it
       case "$(cd / && git config --get user.signingkey 2>/dev/null || true)" in
-        ""|ssh-*|ecdsa-*|sk-*|key::*|*/*|*.pub) ;;
+        "")
+          # Signing without a named key means git picks a GPG key by email
+          [[ "$(cd / && git config --type=bool commit.gpgsign; git config --type=bool tag.gpgsign)" != *true* ]] ||
+            git config -f "$WORK_GIT" "$key" openpgp
+          ;;
+        ssh-*|ecdsa-*|sk-*|key::*|*/*|*.pub) ;;
         *) git config -f "$WORK_GIT" "$key" openpgp ;;
       esac
     fi
   done < <(git config -f "$GIT_INCLUDE" --name-only --list)
 
   # Nothing may leave a work machine for these public accounts. Fetching is unaffected.
+  # Git matches the address as typed, so shorthands such as gh: need their own entry.
+  aliases="$(cd / && git config --get-regexp '^url\..*\.insteadof$' 2>/dev/null || true)"
   for owner in brandon-fox First-ADE vindicta-platform; do
     for prefix in "https://${GITHUB_HOST}/" "git@${GITHUB_HOST}:" "ssh://git@${GITHUB_HOST}/"; do
-      git config -f "$WORK_GIT" --add url./push-blocked-on-work-profile/.pushInsteadOf "${prefix}${owner}/"
+      prefix="${prefix}${owner}/"
+      block_push "$prefix"
+      while read -r base alias; do
+        base="${base#url.}"
+        base="${base%.insteadof}"
+        if [[ -n "$base" && "$prefix" == "$base"* ]]; then
+          block_push "${alias}${prefix#"$base"}"
+        elif [[ "$base" == "$prefix"* ]]; then
+          block_push "$alias"
+        fi
+      done <<< "$aliases"
     done
   done
 }
@@ -641,6 +674,11 @@ uninstall_file_edits() {
     grep -Fqs DOTFILES_OVERLAY_DIR "$f" || continue
     # shellcheck disable=SC2016
     grep -Ev '^(export |\$env:)DOTFILES_OVERLAY_DIR' "$f" > "$clean" || true
+    if [[ -f "${STATE}/saved$f" ]]; then
+      ! cmp -s "${STATE}/saved$f" "$f" || continue
+      # shellcheck disable=SC2016
+      grep -E '^(export |\$env:)DOTFILES_OVERLAY_DIR' "${STATE}/saved$f" >> "$clean" || true
+    fi
     plan "detach the overlay in $f" || put_back "$f" "$clean"
   done
 
@@ -654,15 +692,16 @@ uninstall_file_edits() {
       fi
       put_back "$GEMINI_JSON" "$clean"
     fi
+  elif has_skills_entry; then
+    printf 'Left the agents/skills entry in %s. Remove it by hand.\n' "$GEMINI_JSON"
   fi
 }
 
 uninstall_configs() {
-  local src dest bak target
+  local src dest bak
   while IFS='	' read -r src dest; do
     [[ -e "$dest" || -L "$dest" ]] || continue
-    target="$(readlink "$dest" 2>/dev/null || true)"
-    if [[ "$target" == "$src" || ( -n "$target" && ! -e "$dest" && "$target" == */"${src#"${DOTFILES_DIR}/"}" ) ]]; then
+    if is_our_link "$dest" "$src"; then
       if [[ -f "$dest" ]] && ! is_shipped_version "$src" "$src"; then
         # Edits made through the link live only in the clone, so save them before it is deleted
         plan "back up your edited $dest" || { cp "$dest" "${TMP_WORK}/edited" && rm -f "$dest" && cp "${TMP_WORK}/edited" "$dest" && back_up "$dest"; }
@@ -672,8 +711,10 @@ uninstall_configs() {
     elif is_recorded_config "$dest"; then
       if [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; then
         plan "remove $dest" || rm -f "$dest"
-      else
+      elif is_recorded_config "$dest" backed-up; then
         plan "back up your edited $dest" || back_up "$dest"
+      else
+        printf 'Left your own %s in place\n' "$dest"
       fi
     fi
   done < <(managed_configs)
@@ -686,16 +727,17 @@ uninstall_configs() {
 }
 
 uninstall_skills() {
-  local dir name dest root ours overlay_dir="${XDG_CONFIG_HOME}/dotfiles/overlay"
+  local dir name dest root ours overlay_dir="${XDG_CONFIG_HOME}/dotfiles/overlay" overlay_real
+  overlay_real="$(cd -P "$overlay_dir" 2>/dev/null && pwd || printf '%s' "$overlay_dir")"
   for dir in "${XDG_CONFIG_HOME}/agents/skills" "${HOME}/.claude/skills" "${HOME}/.gemini/skills" "${HOME}/.codex/skills"; do
     [[ -d "$dir" ]] || continue
     for dest in "$dir"/*; do
       name="$(basename "$dest")"
       ours=0
       if [[ -L "$dest" ]]; then
-        # Our links point into the clone, or are listed in the marker for overlay skills
-        case "$(readlink "$dest")" in "${DOTFILES_DIR}"/skills/*) ours=1 ;; esac
-        ! managed_skill_names "$dir" | grep -Fxq -- "$name" || ours=1
+        # Our links point into the clone or the overlay, unless either has moved since
+        case "$(readlink "$dest")" in "${DOTFILES_DIR}"/skills/*|"$overlay_dir"/*|"$overlay_real"/*) ours=1 ;; esac
+        if [[ ! -e "$dest" ]] && managed_skill_names "$dir" | grep -Fxq -- "$name"; then ours=1; fi
       elif [[ -d "$dest" ]] && managed_skill_names "$dir" | grep -Fxq -- "$name"; then
         for root in "${DOTFILES_DIR}/skills" "${overlay_dir}/skills"; do
           ! diff -rq "${root}/${name}" "$dest" >/dev/null 2>&1 || ours=1
@@ -712,6 +754,13 @@ uninstall_skills() {
 
 uninstall_all() {
   local cfg="${XDG_CONFIG_HOME}/dotfiles" f kind dir mise_bin
+  f="$(sed -n 's|^[[:space:]]*path = "\(.*\)/dotfiles/gitconfig\.work"$|\1|p' "${HOME}/.gitconfig" 2>/dev/null || true)"
+  if [[ -n "$f" && "$f" != "$(git_path "$XDG_CONFIG_HOME")" ]]; then
+    printf 'This home was installed with XDG_CONFIG_HOME=%s. Set that and run again. Nothing changed.\n' "$f" >&2
+    exit 1
+  fi
+  [[ -f "${STATE}/manifest" ]] ||
+    printf 'No install record in %s. If you installed with another XDG_CONFIG_HOME, set it and run again.\n' "$STATE"
   # Our block may be in files of an agent that is no longer selected
   for f in "${MD_FILES[@]}"; do
     ! grep -Fqs "$MD_BEGIN" "$f" || AGENT_FILES+=("$f")
@@ -760,8 +809,10 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ "$ACTIVE_PROFILE" == work ]] && ! command -v git >/dev/null 2>&1; then
-  printf 'The work profile needs git to keep company settings. Nothing changed.\n' >&2
+# Git before 2.32 ignores GIT_CONFIG_GLOBAL, so company settings could not be told apart from ours
+printf '[dotfiles]\n\tprobe = yes\n' > "${TMP_WORK}/probe"
+if [[ "$ACTIVE_PROFILE" == work && "$(cd / && GIT_CONFIG_GLOBAL="${TMP_WORK}/probe" git config --get dotfiles.probe 2>/dev/null || true)" != yes ]]; then
+  printf 'The work profile needs git 2.32 or newer to keep company settings. Nothing changed.\n' >&2
   exit 1
 fi
 check_editable
@@ -780,6 +831,8 @@ if [[ "$FIRST_INSTALL" -eq 1 && "$DRY_RUN" -eq 0 && ! -d "${XDG_CONFIG_HOME}/age
   # Without our agent files this is a new home, so these can only be the person's own
   save_original "${XDG_CONFIG_HOME}/dotfiles/profile" brandon-fox/dotfiles
   save_original "${XDG_CONFIG_HOME}/dotfiles/agents" brandon-fox/dotfiles
+  save_original "${XDG_CONFIG_HOME}/dotfiles/local.env" brandon-fox/dotfiles
+  save_original "${XDG_CONFIG_HOME}/dotfiles/local.ps1" brandon-fox/dotfiles
 fi
 
 # 2. Persist profile if specified or not yet set

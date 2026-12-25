@@ -245,13 +245,14 @@ function Sync-DotfilesSkillTree {
             $oldPath = Join-Path $TargetDir $oldName
             if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Recurse -Force }
         }
+        # Written first, so a sync that stops half way still knows which folders are ours
+        $markerJson = ([ordered]@{ managed = @($syncedNames) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
+        Write-DotfilesUtf8NoBom -Path $markerPath -Content ($markerJson + "`n")
         foreach ($skillName in $syncedNames) {
             $dest = Join-Path $TargetDir $skillName
             if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
             Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $dest -Recurse -Force
         }
-        $markerJson = ([ordered]@{ managed = @($syncedNames) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
-        Write-DotfilesUtf8NoBom -Path $markerPath -Content ($markerJson + "`n")
     }
 
     return [ordered]@{ synced = $syncedNames; removed = $removed }
@@ -601,7 +602,7 @@ function Test-DotfilesSetup {
     else { Add-Check "mise_config" "fail" "Missing $miseCfg" }
 
     $gitconfig = Join-Path $homeRoot ".gitconfig"
-    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "/config/git/")) {
+    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "/config/git/(config|defaults)\b")) {
         Add-Check "git_include" "pass" $gitconfig
     } else {
         Add-Check "git_include" "fail" "Missing dotfiles include in $gitconfig"

@@ -152,7 +152,7 @@ function Update-GitConfigInclude {
 
     if (Test-Path -LiteralPath $gitconfig -PathType Leaf) {
         $raw = Get-Content -LiteralPath $gitconfig -Raw
-        if ($raw -and $raw.Contains(($DotfilesRoot -replace "\\", "/") + "/config/git/")) {
+        if ($raw -and $raw -match ([regex]::Escape(($DotfilesRoot -replace "\\", "/") + "/config/git/") + "(config|defaults)\b")) {
             return
         }
     }
