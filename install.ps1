@@ -143,7 +143,7 @@ function Update-GitConfigInclude {
         [string]$DotfilesRoot
     )
     $gitconfig = Join-Path $HomeRoot ".gitconfig"
-    $includePath = (($DotfilesRoot -replace "\\", "/") + "/config/git/config")
+    $includePath = (($DotfilesRoot -replace "\\", "/") + "/config/git/defaults")
 
     if ($DryRun) {
         Write-Output "[dry-run] ensure [include] path = $includePath in $gitconfig"
@@ -152,18 +152,21 @@ function Update-GitConfigInclude {
 
     if (Test-Path -LiteralPath $gitconfig -PathType Leaf) {
         $raw = Get-Content -LiteralPath $gitconfig -Raw
-        if ($raw -and $raw.Contains($includePath)) {
+        if ($raw -and $raw -match ([regex]::Escape(($DotfilesRoot -replace "\\", "/") + "/config/git/") + "(config|defaults)\b")) {
             return
         }
     }
 
-    $snippet = "`r`n[include]`r`n`tpath = $includePath`r`n"
+    # First in the file, so any value already set below it wins
+    $snippet = "[include]`r`n`tpath = $includePath`r`n"
+    # Your own overlay and local file go last, so they still win
+    $own = "`r`n[include]`r`n`tpath = ~/.config/dotfiles/overlay/gitconfig`r`n`tpath = ~/.config/git/config.local`r`n"
     $existing = ""
     if (Test-Path -LiteralPath $gitconfig -PathType Leaf) {
         $existing = [System.IO.File]::ReadAllText($gitconfig)
     }
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($gitconfig, ($existing + $snippet), $utf8NoBom)
+    [System.IO.File]::WriteAllText($gitconfig, ($snippet + $existing + $own), $utf8NoBom)
 }
 
 # 1. Create directories

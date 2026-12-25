@@ -101,13 +101,13 @@ def test_install_ps1_idempotent_and_profile_loads(tmp_path: pathlib.Path) -> Non
 
     # Verify generated .gitconfig has no BOM and is readable by git
     git_probe = subprocess.run(
-        ["git", "config", "--file", str(fake_home / ".gitconfig"), "--get", "include.path"],
+        ["git", "config", "--file", str(fake_home / ".gitconfig"), "--get-all", "include.path"],
         capture_output=True,
         text=True,
         check=False,
     )
     assert git_probe.returncode == 0, git_probe.stderr
-    assert "config/git/config" in git_probe.stdout
+    assert "config/git/defaults" in git_probe.stdout
 
     # Load generated profile in isolated child PowerShell session
     clean_env = {"USERPROFILE": str(fake_home), "HTTP_PROXY": "http://proxy.corp.example.com:8080"}

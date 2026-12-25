@@ -63,7 +63,7 @@ def main() -> int:
         )
         return 1
     hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(HOOK, encoding="utf-8", newline="\n")
+    hook.write_bytes(HOOK.encode("utf-8"))
     hook.chmod(0o755)
     print("Installed a pre-push hook that runs `mise run pre-push`.")
     return 0

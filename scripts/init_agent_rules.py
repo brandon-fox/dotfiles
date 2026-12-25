@@ -47,7 +47,7 @@ def main() -> int:
                 "Left alone; rerun with FORCE=1 to replace it."
             )
             return 0
-    target.write_text(template, encoding="utf-8", newline="\n")
+    target.write_bytes(template.encode("utf-8"))
     print(
         "Wrote AGENTS.md. It points to CONTRIBUTING.md, docs/adr/, specs/ and "
         ".pre-commit-config.yaml: create or trim those to match this repo."

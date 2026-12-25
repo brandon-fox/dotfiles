@@ -752,7 +752,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.out:
                 out_path = _confine_cli_path(args.out)
                 out_path.parent.mkdir(parents=True, exist_ok=True)
-                out_path.write_text(proc.stdout, encoding="utf-8", newline="\n")
+                out_path.write_bytes(proc.stdout.encode("utf-8"))
                 print(
                     f"Wrote clean patch ({len(proc.stdout)} bytes, sha256={digest}) -> {out_path}"
                 )

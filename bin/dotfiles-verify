@@ -87,7 +87,7 @@ else
 fi
 
 # 4. Managed gitconfig include
-if [ -r "${HOME}/.gitconfig" ] && grep -Fq "config/git/config" "${HOME}/.gitconfig"; then
+if [ -r "${HOME}/.gitconfig" ] && grep -Eq "/config/git/(config|defaults)" "${HOME}/.gitconfig"; then
   record_check "git_include" "pass" "${HOME}/.gitconfig"
 else
   record_check "git_include" "fail" "Missing dotfiles include in ${HOME}/.gitconfig"

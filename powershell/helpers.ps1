@@ -226,8 +226,16 @@ function Sync-DotfilesSkillTree {
         }
     }
 
-    $syncedNames = @($SkillsMap.Keys | Sort-Object)
-    $removed = @($prevManaged | Where-Object { $syncedNames -notcontains $_ })
+    $syncedNames = @()
+    foreach ($name in ($SkillsMap.Keys | Sort-Object)) {
+        $dest = Join-Path $TargetDir $name
+        if (($prevManaged -contains $name) -or -not (Test-Path -LiteralPath $dest)) {
+            $syncedNames += $name
+        } else {
+            Write-Warning "Kept your existing skill: $dest"
+        }
+    }
+    $removed = @($prevManaged | Where-Object { -not $SkillsMap.ContainsKey($_) })
 
     if (-not $DryRun) {
         if (-not (Test-Path -LiteralPath $TargetDir -PathType Container)) {
@@ -237,13 +245,23 @@ function Sync-DotfilesSkillTree {
             $oldPath = Join-Path $TargetDir $oldName
             if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Recurse -Force }
         }
+        $writeMarker = {
+            param([string[]]$Names)
+            $json = ([ordered]@{ managed = @($Names) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
+            Write-DotfilesUtf8NoBom -Path $markerPath -Content ($json + "`n")
+        }
+        # Put each skill in place whole and record it at once, so a sync that stops half way can resume
+        $placed = @($prevManaged | Where-Object { $syncedNames -contains $_ })
         foreach ($skillName in $syncedNames) {
             $dest = Join-Path $TargetDir $skillName
+            $staged = "$dest.dotfiles-tmp"
+            if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+            Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $staged -Recurse -Force
             if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
-            Copy-Item -LiteralPath $SkillsMap[$skillName] -Destination $dest -Recurse -Force
+            Move-Item -LiteralPath $staged -Destination $dest
+            if ($placed -notcontains $skillName) { $placed += $skillName; & $writeMarker $placed }
         }
-        $markerJson = ([ordered]@{ managed = @($syncedNames) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
-        Write-DotfilesUtf8NoBom -Path $markerPath -Content ($markerJson + "`n")
+        & $writeMarker $syncedNames
     }
 
     return [ordered]@{ synced = $syncedNames; removed = $removed }
@@ -271,7 +289,8 @@ function Update-GeminiSkillsJson {
                 foreach ($prop in $loaded.PSObject.Properties) { $data[$prop.Name] = $prop.Value }
             }
         } catch {
-            $data = [ordered]@{}
+            Write-Warning "Left $cfgPath alone: it is not a JSON object"
+            return $cfgPath
         }
     }
 
@@ -592,7 +611,7 @@ function Test-DotfilesSetup {
     else { Add-Check "mise_config" "fail" "Missing $miseCfg" }
 
     $gitconfig = Join-Path $homeRoot ".gitconfig"
-    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "config/git/config")) {
+    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "/config/git/(config|defaults)\b")) {
         Add-Check "git_include" "pass" $gitconfig
     } else {
         Add-Check "git_include" "fail" "Missing dotfiles include in $gitconfig"
