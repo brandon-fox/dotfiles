@@ -351,9 +351,9 @@ def step_inspect_tasks_toml(context) -> None:
     context.tasks_data = tomllib.loads((REPO_ROOT / "tasks.toml").read_text(encoding="utf-8"))
 
 
-@then("all six global tasks have descriptions and existing scripts")
+@then("all five global tasks have descriptions and existing scripts")
 def step_all_tasks_valid(context) -> None:
-    for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents", "cleanroom"):
+    for name in ("setup", "pre-push", "help", "init-agent-rules", "sync-agents"):
         assert name in context.tasks_data, f"Missing task {name}"
         task = context.tasks_data[name]
         assert task.get("description", "").strip()

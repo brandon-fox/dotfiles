@@ -479,7 +479,7 @@ def _run_confidential_work_cleanroom(
     # Verify audit catches synthetic confidential patch without echoing sentinel
     canary_file = work_root / "canary_patch.diff"
     canary_file.write_text(
-        f"+ leak line {CORP_SENTINEL} via https://svc.internal.corp/api\n",
+        f"+ leak line {CORP_SENTINEL} via https://svc.internal.corp/api\n",  # leak-guard: allow
         encoding="utf-8",
     )
     audit_findings = audit_paths([canary_file], terms_path=terms_file)

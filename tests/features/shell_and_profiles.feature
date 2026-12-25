@@ -20,7 +20,7 @@ Feature: Minimal profiles, shell idempotency, and living documentation
     When I install dotfiles with profile "personal" and agents "claude"
     And I update opt-in agent harnesses to "none"
     Then the persisted agents selection is empty
-    And canonical context and all 7 skills remain intact under ".config/agents"
+    And canonical context and all 6 skills remain intact under ".config/agents"
 
   @mocked
   Scenario: Base mise config stays minimal and avoids duplicating profile toolchains
@@ -30,7 +30,7 @@ Feature: Minimal profiles, shell idempotency, and living documentation
   @mocked
   Scenario: Feature catalog, guides, and ADRs have valid relative links
     When I validate documentation structure and relative links
-    Then features F1 through F8, all guides, and ADRs 0001 through 0008 resolve cleanly
+    Then features F1 through F8, all guides, and ADRs 0001 through 0010 resolve cleanly
 
   @live
   Scenario: Prompt hides profile tag by default and shows it only when opted in

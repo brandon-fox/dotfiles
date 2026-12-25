@@ -1,6 +1,6 @@
 # dotfiles
 
-> **Status:** Active — minimal, cross-platform developer environment, global personal agent context, portable skills, and clean-room verification.
+> **Status:** Active — minimal, cross-platform developer environment, global personal agent context, and portable skills.
 
 Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, **Git Bash**, and **Windows PowerShell**—built without bootstrap dependencies, admin privileges, or Windows symlinks. See the full [Feature Catalog](docs/features.md) (`F1`–`F8`) and [Architecture](docs/architecture.md).
 
@@ -10,11 +10,11 @@ Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, *
 | --- | --- | --- |
 | **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks, a backup of every edited config, one-command updates, and `install.sh --uninstall` | [Getting Started](docs/guides/getting-started.md) |
 | **F2 Profiles & Shells** | Auto-detected OS/profile (`personal`, `work`, `devcontainer`) and minimal base `config/mise/config.toml` (`uv`, `pipx:pre-commit`) | [ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md) |
-| **F3 Global `mise` Tasks** | 6 PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`, `cleanroom`) delegating hooks to `repo-template` | [ADR 0001](docs/adr/0001-layout-and-delegation.md) |
+| **F3 Global `mise` Tasks** | 5 PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`) delegating hooks to `repo-template` | [ADR 0001](docs/adr/0001-layout-and-delegation.md) |
 | **F4 Private Overlays & TLS** | External `DOTFILES_OVERLAY_DIR`, automatic 8-var corporate CA wiring, and `NO_PROXY` localhost protection | [Corporate Guide](docs/guides/corporate-and-cleanroom.md) |
 | **F5 Agent Context Sync** | Layered `AGENTS.md` in `~/.config/agents/` plus opt-in non-destructive wiring (`--agents claude,gemini,codex`) | [Agents & Skills](docs/guides/agents-and-skills.md) |
-| **F6 Portable 7-Skill Suite** | `grill-me`, `spec-first-adr`, `mise-cross-platform`, `clean-room-contribute`, `dotfiles-bootstrap`, `corp-tls-proxy-debug`, `public-repo-hygiene` | [skills/](skills) |
-| **F7 Clean Rooms & Push Guard** | Scrubbed process & `--network=none` container sandboxes, `audit` / `export-patch`, and `work` remote push blocks | [ADR 0005](docs/adr/0005-personal-agent-governance-and-clean-rooms.md) |
+| **F6 Portable 6-Skill Suite** | `grill-me`, `spec-first-adr`, `mise-cross-platform`, `dotfiles-bootstrap`, `corp-tls-proxy-debug`, `public-repo-hygiene` | [skills/](skills) |
+| **F7 Leak & Push Guards** | Scans for paths, emails, secrets, internal hosts, and private terms without printing them, and blocks pushes from `work` to public remotes | [ADR 0010](docs/adr/0010-governance-without-clean-rooms.md) |
 | **F8 Verify & Governance** | `dotfiles-doctor`, `dotfiles-verify`, `Test-DotfilesSetup`, CodeQL, Gitleaks, `zizmor`, `actionlint`, Scorecard, `mypy`, `PSScriptAnalyzer`, Dependabot, and PR gates | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 **Minimal by Design (YAGNI)**: No bundled editors/IDEs, no window-manager or OS Registry tweaks, no shell plugin frameworks, and no in-repo secret blobs ([ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md)).
@@ -43,7 +43,7 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 
 ### Devcontainers & Corporate Workstations
 - **Devcontainers / Codespaces**: Run `./install.sh --yes`; `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` selects the lightweight `devcontainer` profile automatically.
-- **Corporate Workstations**: Existing settings win, and `./install.sh --uninstall` puts your files back and names anything left for you to clean up. Preview with `--dry-run`, run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate & Clean-Room Guide](docs/guides/corporate-and-cleanroom.md).
+- **Corporate Workstations**: Existing settings win, and `./install.sh --uninstall` puts your files back and names anything left for you to clean up. Preview with `--dry-run`, run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate Guide](docs/guides/corporate-and-cleanroom.md).
 - **Python Setups**: See [Getting Started](docs/guides/getting-started.md) for `uv` and `pip` + `venv` workflows.
 
 ## Global `mise` Tasks (`tasks.toml` & `mise.toml`)
@@ -55,8 +55,7 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 | `mise run help` (`mh`) | Lists `mise` tasks and documents/flags aliases in [shell/aliases.sh](shell/aliases.sh) and [powershell/aliases.ps1](powershell/aliases.ps1) |
 | `mise run init-agent-rules` | Writes the pinned `AGENTS.md` template into the current repo (`FORCE=1` overwrites) |
 | `mise run sync-agents` | Re-syncs `~/.config/agents/AGENTS.md` and skills (plus opted-in harnesses) |
-| `mise run cleanroom` | Runs hermetic clean-room validation or audits sanitized patches (`test`, `audit`, `export-patch`) |
-| `mise run lint` / `test` / `bdd` / `cleanroom-ci` | Repo-local tasks in [mise.toml](mise.toml) for linting, `pytest`, `behave`, and process clean rooms |
+| `mise run lint` / `test` / `bdd` | Repo-local tasks in [mise.toml](mise.toml) for linting, `pytest`, and `behave` |
 
 ## Helper Commands (`bin/` & `powershell/`)
 
@@ -66,12 +65,11 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 | `dotfiles-update` | Fast-forward to `main` and reinstall configs, agent context, and pinned tools (`dupdate`) |
 | `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, agents context, skills, `mise` tasks, and doctor |
 | `dotfiles-agents [sync\|status\|list]` | Manage canonical `~/.config/agents/` and opt-in harness wiring (`dagents`) |
-| `dotfiles-cleanroom [test\|audit\|export-patch]` | Execute process/`--network=none` container clean rooms and leak/domain audits (`dclean`) |
 | `dotfiles-overlay <status\|init\|attach>` | Scaffold and attach an external private overlay directory |
 | `dotfiles-skills <list\|check\|sync>` | Discover, strictly validate, and sync public + private agent skill directories |
 | `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
 | `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
-| `Update-Dotfiles` / `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` / `Invoke-DotfilesCleanRoom` | Windows PowerShell parity functions (`dupdate`, `ddoc`, `dverify`, `dagents`, `dclean`) |
+| `Update-Dotfiles` / `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` | Windows PowerShell parity functions (`dupdate`, `ddoc`, `dverify`, `dagents`) |
 
 ## Guides & Documentation
 
@@ -79,7 +77,7 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 - [Feature Catalog & Support Matrix (`F1`–`F8`)](docs/features.md)
 - [Architecture & Load Order](docs/architecture.md)
 - [Guide: Getting Started & Daily Workflows](docs/guides/getting-started.md)
-- [Guide: Corporate Lockdowns, Overlays & Clean Rooms](docs/guides/corporate-and-cleanroom.md)
+- [Guide: Corporate Lockdowns & Overlays](docs/guides/corporate-and-cleanroom.md)
 - [Guide: Global Agent Context & Portable Skills](docs/guides/agents-and-skills.md)
 
 ### Architecture Decision Records (ADRs)
@@ -87,15 +85,16 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 - [ADR 0002: Zero-Dependency Bootstrap and Private Overlays](docs/adr/0002-zero-dependency-bootstrap-and-overlays.md)
 - [ADR 0003: Corporate Lockdown and Public Repo Isolation](docs/adr/0003-corporate-lockdown-and-public-repo-isolation.md)
 - [ADR 0004: Global Personal Agent Context and Portable Skills](docs/adr/0004-global-agent-context-and-portable-skills.md)
-- [ADR 0005: Personal-Agent Governance and Hermetic Clean Rooms](docs/adr/0005-personal-agent-governance-and-clean-rooms.md)
+- [ADR 0005: Personal-Agent Governance and Hermetic Clean Rooms](docs/adr/0005-personal-agent-governance-and-clean-rooms.md) (superseded by 0010)
 - [ADR 0006: Tool Selections and Evaluated Alternatives](docs/adr/0006-tool-selections-and-alternatives.md)
 - [ADR 0007: Minimalism and YAGNI Boundaries](docs/adr/0007-minimalism-and-yagni-boundaries.md)
 - [ADR 0008: Free OSS Scanners and Value-Driven CI Automations](docs/adr/0008-oss-scanners-and-ci-automations.md)
 - [ADR 0009: OpenSpec Change Workflow over Executable Behave Specs](docs/adr/0009-openspec-change-workflow.md)
+- [ADR 0010: Personal-Agent Governance without Clean Rooms](docs/adr/0010-governance-without-clean-rooms.md)
 
 ## Contributing Policy
 
-Everything here is MIT-licensed open source; anyone may read, fork, and adapt it under the [MIT License](LICENSE). Pull requests and direct commits on this repository are restricted to `brandon-fox` and authorized personal agents, authored as `32090240+brandon-fox@users.noreply.github.com`, signed, DCO-signed-off, and verified in clean rooms (see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md)).
+Everything here is MIT-licensed open source; anyone may read, fork, and adapt it under the [MIT License](LICENSE). Pull requests and direct commits on this repository are restricted to `brandon-fox` and authorized personal agents, authored as `32090240+brandon-fox@users.noreply.github.com`, signed, and DCO-signed-off (see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md)).
 
 ## Independence
 

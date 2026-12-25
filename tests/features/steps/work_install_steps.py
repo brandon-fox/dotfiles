@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import os
 import pathlib
+import shutil
 import sys
 import tempfile
 
@@ -11,7 +14,9 @@ from behave import given, then, when
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
-from tests.test_work_install import CompanyHome  # noqa: E402
+from scripts.check_leaks import iter_repo_files  # noqa: E402
+from tests.conftest import to_bash_path  # noqa: E402
+from tests.test_work_install import BASH_EXE, CompanyHome  # noqa: E402
 
 REPO_URL = "https://github.com/brandon-fox/dotfiles.git"
 
@@ -73,3 +78,80 @@ def step_push_blocked(context) -> None:
     push, fetch = res.stdout.split()
     assert "push-blocked-on-work-profile" in push
     assert fetch == REPO_URL
+
+
+def _files(root: pathlib.Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+
+
+@given("a copy of the repo and a private overlay")
+def step_copy_and_overlay(context) -> None:
+    box = context.company
+    box.repo = box.home.parent / "clone"
+    for src in iter_repo_files(REPO_ROOT):
+        dst = box.repo / src.relative_to(REPO_ROOT)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    context.repo_before = _files(box.repo)
+    context.overlay = box.home.parent / "overlay"
+    box._write(context.overlay / "context.md", "Private rule 4417\n")
+    box._write(
+        context.overlay / "skills" / "private-runbook" / "SKILL.md",
+        '---\nname: "private-runbook"\ndescription: "Private runbook 4417"\n---\n',
+    )
+
+
+@when("I install the work profile with the private overlay")
+def step_install_overlay(context) -> None:
+    overlay = to_bash_path(context.overlay, BASH_EXE)
+    context.company.install(f'--profile work --agents all --overlay "{overlay}" --yes')
+
+
+@then("the agent folder holds the private rules and skill")
+def step_private_arrived(context) -> None:
+    box = context.company
+    assert "Private rule 4417" in box.read(".config/agents/AGENTS.md")
+    assert "4417" in box.read(".config/agents/skills/private-runbook/SKILL.md")
+
+
+@then("no file in the repo copy was added or changed")
+def step_clone_unchanged(context) -> None:
+    after = _files(context.company.repo)
+    changed = {k for k in after | context.repo_before if after.get(k) != context.repo_before.get(k)}
+    assert not changed, changed
+
+
+@when("I install the work profile with no network and no admin rights")
+def step_install_isolated(context) -> None:
+    if sys.platform != "linux":
+        context.scenario.skip("needs Linux network namespaces")
+        return
+    uid, gid = os.getuid(), os.getgid()
+    box = context.company
+    # A new network namespace has no routes; without capabilities even root is an ordinary user.
+    sandbox = (
+        *(("sudo", "-n") if uid else ()), "unshare", "--net",
+        "setpriv", f"--reuid={uid}", f"--regid={gid}", "--clear-groups",
+        "--no-new-privs", "--inh-caps=-all", "--bounding-set=-all",
+    )
+    if box.run("true", sandbox).returncode and not os.environ.get("CI"):
+        context.scenario.skip("needs root or passwordless sudo")
+        return
+    context.result = box.run(
+        "set -e; [ \"$(wc -l < /proc/net/route)\" -le 1 ]; "
+        "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status; "
+        "grep -Eq '^NoNewPrivs:[[:space:]]+1$' /proc/self/status; "
+        f'"{REPO_ROOT}/install.sh" --profile work --agents all --yes >&2; '
+        '. "$HOME/.bashrc"; dotfiles-verify --json',
+        sandbox,
+    )
+
+
+@then("the installed setup passes its own checks")
+def step_verify_ok(context) -> None:
+    assert context.result.returncode == 0, context.result.stdout + context.result.stderr
+    assert json.loads(context.result.stdout)["ok"] is True, context.result.stdout

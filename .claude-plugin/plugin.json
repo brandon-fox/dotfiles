@@ -1,6 +1,6 @@
 {
   "name": "dotfiles",
-  "description": "Portable developer setup, global context, and agent skills: grill-me, spec-first-adr, mise-cross-platform, clean-room-contribute, bootstrap, corp TLS, and hygiene",
+  "description": "Portable developer setup, global context, and agent skills: grill-me, spec-first-adr, mise-cross-platform, bootstrap, corp TLS, and hygiene",
   "version": "0.2.0",
   "author": { "name": "brandon-fox" },
   "repository": "https://github.com/brandon-fox/dotfiles",

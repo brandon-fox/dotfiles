@@ -1,4 +1,4 @@
-# Guide: Corporate Lockdowns, Overlays & Clean Rooms
+# Guide: Corporate Lockdowns & Overlays
 
 This guide covers using `brandon-fox/dotfiles` safely inside restricted corporate environments while keeping internal hostnames, CA certificates, private skills, and confidential terminology strictly isolated from the public repository.
 
@@ -42,7 +42,7 @@ Populate only what your environment needs inside `~/src/corp-dotfiles-overlay/`:
 | `gitconfig` | Work git `user.name` / work email / internal `url.<base>.insteadOf` rules. |
 | `context.md` | Organization coding standards appended to `${XDG_CONFIG_HOME}/agents/AGENTS.md`. |
 | `skills/<name>/SKILL.md` | Private internal runbook skills merged non-destructively into agent skill directories. |
-| `leak-scan/terms.txt` | Confidential project names, internal host patterns, and tokens checked by `pre-push` and `dotfiles-cleanroom audit`. |
+| `leak-scan/terms.txt` | Confidential project names, internal host patterns, and tokens checked by `pre-push` and `dotfiles-leak-check`. |
 
 Attach the overlay once and refresh agent context:
 
@@ -76,23 +76,6 @@ Get-DotfilesStatus
 Clear-ProxyEnv
 ```
 
-## 4. Two-Way Clean-Room Contribution Workflow
+## 4. Work Machines Only Receive
 
-Never push commits directly from a corporate `work` workstation to public personal remotes. Instead, export a patch, audit it outside confidential context, and verify both personal and simulated corporate suites in a hermetic clean room:
-
-```bash
-# 1. Inspect staged/working diff against base ref without echoing confidential hits
-dotfiles-cleanroom export-patch --base HEAD --out ./candidate.patch
-# Or audit stdin / existing diff files with an explicit terms file:
-git diff | dotfiles-cleanroom audit - --terms ~/.config/leak-scan/terms.txt --json
-
-# 2. On a personal workstation, apply sanitized changes and prove all clean-room suites pass:
-dotfiles-cleanroom test --mode process --json
-dotfiles-cleanroom test --mode container --require-container --json
-```
-
-What `dotfiles-cleanroom test` proves on every run ([scripts/cleanroom.py](../../scripts/cleanroom.py)):
-1. **`personal` suite**: Scrubs ambient host dotfiles/proxy/TLS env vars, stages only git-tracked files, installs `--profile personal --agents claude,gemini,codex`, and verifies `dotfiles-verify --json` (and `Test-DotfilesSetup` on Windows) plus live `mise tasks ls`.
-2. **`confidential_work` suite**: Builds a synthetic confidential overlay containing a canary sentinel token, fake CA PEM, `HTTP_PROXY`, private `context.md`, private skill, and `leak-scan/terms.txt`; proves `work` profile wiring succeeds, zero canary bytes contaminate the public staged repo, `audit` catches both the canary and `.internal.corp` without echoing secrets, and `work_push_guard` blocks personal public remotes while allowing corporate remotes.
-3. **`axioms_and_hygiene` suite**: Runs `check_leaks`, `check_skills --strict`, `check_lf`, and `check_axioms`.
-4. **`--mode container`**: Re-runs the full suite inside an unprivileged, read-only rootfs, `--network=none` Docker container with `--cap-drop=ALL`.
+A work machine installs and updates from this repo and never contributes back. Make changes on a personal machine, where CI tests the `work` profile with a private overlay and with no network or admin rights. See [ADR 0010](../adr/0010-governance-without-clean-rooms.md).

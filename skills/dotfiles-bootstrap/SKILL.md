@@ -49,6 +49,6 @@ Use this skill when setting up a new machine, devcontainer, or locked-down corpo
 5. **Update an existing machine**: run `dotfiles-update` or `Update-Dotfiles` (`dupdate`).
 
 ## Verification
-- Run `dotfiles-doctor --json` and `dotfiles-verify --json` (confirm `ok: true`, `errors: 0`, `agents_context_ok: true`, and `skills_count >= 7`).
+- Run `dotfiles-doctor --json` and `dotfiles-verify --json` (confirm `ok: true`, `errors: 0`, `agents_context_ok: true`, and `skills_count >= 6`).
 - Run `dotfiles-agents status --json` to confirm canonical `~/.config/agents/AGENTS.md` and opted-in harness targets.
 - On Windows PowerShell, also run `Get-DotfilesStatus -AsJson` and `Test-DotfilesSetup -AsJson`.

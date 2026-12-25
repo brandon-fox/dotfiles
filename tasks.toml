@@ -26,8 +26,3 @@ run = 'uv run --script "{{vars.dotfiles}}/scripts/init_agent_rules.py"'
 description = "Sync canonical ~/.config/agents context and skills (and opt-in harnesses)"
 dir = "{{cwd}}"
 run = 'uv run --script "{{vars.dotfiles}}/scripts/sync_agents.py"'
-
-[cleanroom]
-description = "Run hermetic clean-room validation or audit sanitized patches"
-dir = "{{cwd}}"
-run = 'uv run --script "{{vars.dotfiles}}/scripts/cleanroom.py"'

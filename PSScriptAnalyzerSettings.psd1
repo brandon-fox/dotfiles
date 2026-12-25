@@ -1,7 +1,7 @@
 @{
     Severity = @('Error', 'Warning')
     ExcludeRules = @(
-        # Intentional short shell aliases in powershell/aliases.ps1 (mr, mh, ddoc, dverify, dagents, dclean)
+        # Intentional short shell aliases in powershell/aliases.ps1 (mr, mh, ddoc, dverify, dagents)
         'PSUseApprovedVerbs',
         # Public F4/F5 helper names (Sync-DotfilesAgents, Add-NoProxyHosts) intentionally use plural nouns
         'PSUseSingularNouns',

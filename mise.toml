@@ -30,10 +30,6 @@ run = "uv run pytest -v"
 description = "Run the behave BDD feature suite"
 run = "uv run behave tests/features"
 
-[tasks.cleanroom-ci]
-description = "Run hermetic clean-room validation (process mode)"
-run = "uv run python scripts/cleanroom.py test --mode process --json"
-
 [tasks.openspec-init]
 description = "Generate the OpenSpec agent skills (gitignored) for Claude, Antigravity, and Gemini"
 run = "openspec init --tools claude,antigravity,gemini --scope project --no-animation"
