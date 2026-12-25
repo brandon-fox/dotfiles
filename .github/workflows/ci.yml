@@ -205,7 +205,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "clean-home"
-          New-Item -ItemType Directory -Path $env:USERPROFILE | Out-Null
+          # Real profiles have these; Windows reports no cache directory when they are missing.
+          New-Item -ItemType Directory -Path "$env:USERPROFILE\AppData\Local", "$env:USERPROFILE\AppData\Roaming" -Force | Out-Null
           $env:MISE_DATA_DIR = Join-Path $env:USERPROFILE "mise-data"
           # Hide the runner's own mise so the pinned bootstrap runs.
           $env:PATH = ($env:PATH -split ";" | Where-Object {

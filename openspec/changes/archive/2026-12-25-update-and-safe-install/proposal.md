@@ -2,7 +2,7 @@
 
 ## Why
 
-Installed clones go stale: there is no update command and nothing reports being behind, so merged fixes never reach the machines they were written for. Reinstalling is also unsafe. Both installers back up a changed config once, and the next reinstall overwrites later edits with no copy. On Windows, `install.ps1` installs neither mise nor any tools, so setup is not one command. See [ADR 0002](../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md).
+Installed clones go stale: there is no update command and nothing reports being behind, so merged fixes never reach the machines they were written for. Reinstalling is also unsafe. Both installers back up a changed config once, and the next reinstall overwrites later edits with no copy. On Windows, `install.ps1` installs neither mise nor any tools, so setup is not one command. See [ADR 0002](../../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md).
 
 ## What Changes
 

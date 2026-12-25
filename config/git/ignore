@@ -22,3 +22,4 @@ __pycache__/
 *.local.toml
 *.local.sh
 *.local.ps1
+**/.claude/settings.local.json
