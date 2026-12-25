@@ -24,4 +24,4 @@
 
 ## Workflow follow-up
 
-- [ ] Archive this change after the PR merges so `openspec/specs/spec-workflow/spec.md` exists
+- [x] Archive this change after the PR merges so `openspec/specs/spec-workflow/spec.md` exists
