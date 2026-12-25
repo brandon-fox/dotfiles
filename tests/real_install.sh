@@ -49,22 +49,17 @@ check_tools plain
 
 # A proxy that opens every download and signs it again, as company networks do
 mitm=(uvx --no-build --python 3.13 --from "mitmproxy==${MITMPROXY_VERSION}" mitmdump)
-"${mitm[@]}" --version  # The first start on a Mac can be slow, so keep it apart from the wait below
+"${mitm[@]}" --version  # Installs it
 # shellcheck disable=SC2086
-PYTHONFAULTHANDLER=1 "${mitm[@]}" --listen-host 127.0.0.1 --listen-port "$PORT" \
+PYTHONUNBUFFERED=1 "${mitm[@]}" --listen-host 127.0.0.1 --listen-port "$PORT" \
   --set confdir="${WORK}/mitm" ${MITM_ARGS:-} > "${WORK}/proxy.log" 2>&1 &
 proxy_pid=$!
-for _ in $(seq 120); do
-  ! grep -q "listening at" "${WORK}/proxy.log" || break
-  kill -0 "$proxy_pid" 2>/dev/null || break
+# Wait for the port, because the log can lag behind
+for _ in $(seq 60); do
+  ! (: < "/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null || break
   sleep 1
 done
-if ! grep -q "listening at" "${WORK}/proxy.log"; then
-  pkill -ABRT -f "listen-port ${PORT}" || true  # makes Python print where it is stuck
-  sleep 2
-  cat "${WORK}/proxy.log"
-  fail "the test proxy did not start"
-fi
+(: < "/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null || { cat "${WORK}/proxy.log"; fail "the test proxy did not start"; }
 proxy="http://127.0.0.1:${PORT}"
 
 printf '\n== An unknown certificate is refused\n'
@@ -81,6 +76,9 @@ cp "${WORK}/mitm/mitmproxy-ca-cert.pem" "${WORK}/overlay/certs/ca-bundle.pem"
 in_home company HTTPS_PROXY="$proxy" \
   "${REPO}/install.sh" --profile work --overlay "${WORK}/overlay" --install-mise --yes
 check_tools company
+kill "$proxy_pid"  # writes the rest of its log
+wait "$proxy_pid" || true
+proxy_pid=""
 for host in github.com pypi.org; do
   grep -q "$host" "${WORK}/proxy.log" || fail "nothing from ${host} went through the proxy"
 done
