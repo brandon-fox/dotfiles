@@ -226,8 +226,16 @@ function Sync-DotfilesSkillTree {
         }
     }
 
-    $syncedNames = @($SkillsMap.Keys | Sort-Object)
-    $removed = @($prevManaged | Where-Object { $syncedNames -notcontains $_ })
+    $syncedNames = @()
+    foreach ($name in ($SkillsMap.Keys | Sort-Object)) {
+        $dest = Join-Path $TargetDir $name
+        if (($prevManaged -contains $name) -or -not (Test-Path -LiteralPath $dest)) {
+            $syncedNames += $name
+        } else {
+            Write-Warning "Kept your existing skill: $dest"
+        }
+    }
+    $removed = @($prevManaged | Where-Object { -not $SkillsMap.ContainsKey($_) })
 
     if (-not $DryRun) {
         if (-not (Test-Path -LiteralPath $TargetDir -PathType Container)) {
@@ -271,7 +279,8 @@ function Update-GeminiSkillsJson {
                 foreach ($prop in $loaded.PSObject.Properties) { $data[$prop.Name] = $prop.Value }
             }
         } catch {
-            $data = [ordered]@{}
+            Write-Warning "Left $cfgPath alone: it is not a JSON object"
+            return $cfgPath
         }
     }
 
@@ -592,7 +601,7 @@ function Test-DotfilesSetup {
     else { Add-Check "mise_config" "fail" "Missing $miseCfg" }
 
     $gitconfig = Join-Path $homeRoot ".gitconfig"
-    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "config/git/config")) {
+    if ((Test-Path -LiteralPath $gitconfig -PathType Leaf) -and ((Get-Content -LiteralPath $gitconfig -Raw) -match "/config/git/")) {
         Add-Check "git_include" "pass" $gitconfig
     } else {
         Add-Check "git_include" "fail" "Missing dotfiles include in $gitconfig"

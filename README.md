@@ -8,7 +8,7 @@ Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, *
 
 | Feature | Capability | Details |
 | --- | --- | --- |
-| **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks, a backup of every edited config, and one-command updates | [Getting Started](docs/guides/getting-started.md) |
+| **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks, a backup of every edited config, one-command updates, and `--uninstall` | [Getting Started](docs/guides/getting-started.md) |
 | **F2 Profiles & Shells** | Auto-detected OS/profile (`personal`, `work`, `devcontainer`) and minimal base `config/mise/config.toml` (`uv`, `pipx:pre-commit`) | [ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md) |
 | **F3 Global `mise` Tasks** | 6 PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`, `cleanroom`) delegating hooks to `repo-template` | [ADR 0001](docs/adr/0001-layout-and-delegation.md) |
 | **F4 Private Overlays & TLS** | External `DOTFILES_OVERLAY_DIR`, automatic 8-var corporate CA wiring, and `NO_PROXY` localhost protection | [Corporate Guide](docs/guides/corporate-and-cleanroom.md) |
@@ -43,7 +43,7 @@ Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-for
 
 ### Devcontainers & Corporate Workstations
 - **Devcontainers / Codespaces**: Run `./install.sh --yes`; `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` selects the lightweight `devcontainer` profile automatically.
-- **Corporate Workstations**: Run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate & Clean-Room Guide](docs/guides/corporate-and-cleanroom.md).
+- **Corporate Workstations**: Existing settings win, and `./install.sh --uninstall` puts every file back. Preview with `--dry-run`, run `./install.sh --profile work --skip-mise`, scaffold an external overlay (`dotfiles-overlay init <dir>`), add your `certs/ca-bundle.pem`, `context.md`, and `leak-scan/terms.txt`, then run `dotfiles-overlay attach <dir> && dotfiles-agents sync && dotfiles-doctor`. See the [Corporate & Clean-Room Guide](docs/guides/corporate-and-cleanroom.md).
 - **Python Setups**: See [Getting Started](docs/guides/getting-started.md) for `uv` and `pip` + `venv` workflows.
 
 ## Global `mise` Tasks (`tasks.toml` & `mise.toml`)

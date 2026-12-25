@@ -218,6 +218,21 @@ def test_update_never_discards_an_edit_made_through_a_link(tmp_path: pathlib.Pat
 
 
 @needs_bash
+def test_uninstall_saves_an_edit_made_through_a_link(tmp_path: pathlib.Path) -> None:
+    box = Box(tmp_path, "bash")
+    box.install()
+    if not box.mise_config.is_symlink():
+        pytest.skip("configs are copies on this platform")
+    with box.mise_config.open("a", encoding="utf-8") as fh:
+        fh.write('go = "1.24.0"\n')
+    res = box._run(f'"{box.clone}/install.sh" --uninstall', "")
+    assert res.returncode == 0, res.stderr
+    assert not box.mise_config.is_symlink()
+    assert any('go = "1.24.0"' in text for text in box.backups())
+    assert str(box.mise_config) in res.stdout
+
+
+@needs_bash
 def test_doctor_gives_up_on_a_hanging_fetch(tmp_path: pathlib.Path) -> None:
     box = Box(tmp_path, "bash")
     _git(box.clone, "config", "remote.origin.uploadpack", "sleep 60 #")

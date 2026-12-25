@@ -2,7 +2,7 @@
 
 ## Why
 
-The work machine is a Mac that can never contribute back, so an install there must be safe the first time. Tested over a made-up company home, `install.sh --profile work` overrode existing git settings, replaced a linked `~/.zshrc` with a plain file, deleted a same-named skill folder with no copy, and crashed on the Python 3.9 that Apple ships. See [ADR 0002](../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md) and [ADR 0004](../../../docs/adr/0004-global-agent-context-and-portable-skills.md).
+The work machine is a Mac that can never contribute back, so an install there must be safe the first time. Tested over a made-up company home, `install.sh --profile work` overrode existing git settings, replaced a linked `~/.zshrc` with a plain file, deleted a same-named skill folder with no copy, and crashed on the Python 3.9 that Apple ships. See [ADR 0002](../../../../docs/adr/0002-zero-dependency-bootstrap-and-overlays.md) and [ADR 0004](../../../../docs/adr/0004-global-agent-context-and-portable-skills.md).
 
 ## What Changes
 

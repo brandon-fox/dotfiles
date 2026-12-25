@@ -11,6 +11,7 @@ AGENTS_SET=0
 INSTALL_MISE=0
 DRY_RUN=0
 ASSUME_YES=0
+UNINSTALL=0
 
 usage() {
   cat <<'EOF'
@@ -22,6 +23,7 @@ Options:
   --agents <list|all|none>                Opt-in harnesses: claude,gemini,codex, all, or none
   --install-mise                          Install mise into ~/.local/bin if missing, and pinned tools
   --skip-mise                             Skip mise installation (default)
+  --uninstall                             Remove dotfiles and put the original files back
   --dry-run                               Print actions without modifying files
   --yes                                   Non-interactive mode
   -h, --help                              Show this help
@@ -52,6 +54,10 @@ while [[ "$#" -gt 0 ]]; do
       ;;
     --skip-mise)
       INSTALL_MISE=0
+      shift
+      ;;
+    --uninstall)
+      UNINSTALL=1
       shift
       ;;
     --dry-run)
@@ -148,11 +154,17 @@ git_path() {
   # Git for Windows can't read Git Bash paths such as /c/dir from a config file.
   if [[ -n "${MSYSTEM:-}" ]]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
 }
-GIT_INCLUDE="$(git_path "$OLD_GIT_INCLUDE")"
+GIT_INCLUDE="$(git_path "${DOTFILES_DIR}/config/git/defaults")"
+GITHUB_HOST="github.com"
+WORK_GIT="${XDG_CONFIG_HOME}/dotfiles/gitconfig.work"
 RC_FILES=("${HOME}/.bashrc" "${HOME}/.bash_profile" "${HOME}/.zshrc" "${HOME}/.gitconfig")
 # Markers count even with spaces or a CRLF ending around them, as in sync_agents.py
 AWK_TRIM='function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }'
 
+MD_FILES=("${XDG_CONFIG_HOME}/agents/AGENTS.md" "${HOME}/.claude/CLAUDE.md" "${HOME}/.gemini/GEMINI.md" "${HOME}/.codex/AGENTS.md")
+
+# What uninstall needs to put a home back: created dirs, replaced configs, and original copies.
+STATE="${XDG_CONFIG_HOME}/dotfiles/uninstall"
 TMP_WORK="$(mktemp -d)"
 trap 'rm -rf "$TMP_WORK"' EXIT
 
@@ -204,13 +216,13 @@ strip_block() {
 strip_git() {
   # Print ~/.gitconfig without our blocks, or the unmarked include that older installs appended.
   # git may have added someone's own include inside our section, so carry those lines over.
-  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = ${GIT_INCLUDE}" -v old="	path = ${OLD_GIT_INCLUDE}" \
-    -v last="	path = \"$(git_path "${XDG_CONFIG_HOME}/git/config.local")\"" "$AWK_TRIM"'
+  LC_ALL=C awk -v begin="$RC_BEGIN" -v end="$RC_END" -v ours="	path = $(git_path "$OLD_GIT_INCLUDE")" -v old="	path = ${OLD_GIT_INCLUDE}" \
+    -v work="path = \"$(git_path "$WORK_GIT")\"" -v last="path = \"$(git_path "${XDG_CONFIG_HOME}/git/config.local")\"" "$AWK_TRIM"'
     trim($0) == begin { skip = 1; first = 1; if (n && out[n] == "") n--; next }
     trim($0) == end { skip = 0; next }
     skip && trim($0) == "[include]" { next }
     # The first path in each block is always ours, even if the clone has moved since
-    skip && (first || trim($0) == trim(last)) { first = 0; next }
+    skip && (first || trim($0) == work || trim($0) == last) { first = 0; next }
     skip { extra[++e] = $0; next }
     { out[++n] = $0 }
     END {
@@ -227,6 +239,34 @@ strip_git() {
       for (i = 1; i <= e; i++) print extra[i]
     }
   ' "$1"
+}
+
+record() {
+  grep -Fxq -- "$1" "${STATE}/manifest" || printf '%s\n' "$1" >> "${STATE}/manifest"
+}
+
+make_dir() {
+  local d="$1" missing=""
+  while [[ ! -d "$d" ]]; do
+    missing="${d}"$'\n'"${missing}"
+    d="$(dirname "$d")"
+  done
+  mkdir -p "$1"
+  [[ -f "${STATE}/manifest" ]] || { mkdir -p "$STATE"; chmod 700 "$STATE"; : > "${STATE}/manifest"; }
+  while IFS= read -r d; do
+    [[ -z "$d" ]] || record "dir	${d}"
+  done <<< "$missing"
+}
+
+save_original() {
+  # Copy file $1 as it is before our first edit. Text $2 marks a file we already edited.
+  if [[ -f "$1" ]]; then
+    ! grep -Fq -- "$2" "$1" || return 0
+    mkdir -p "${STATE}/saved$(dirname "$1")"
+    cp -pL "$1" "${STATE}/saved$1"
+  else
+    rm -f "${STATE}/saved$1"
+  fi
 }
 
 is_shipped_version() {
@@ -246,6 +286,12 @@ back_up() {
   done
   mv "$1" "$bak"
   printf 'Kept your edited copy: %s\n' "$bak"
+  BACKUP="$bak"
+}
+
+is_recorded_config() {
+  [[ -f "${STATE}/manifest" ]] && LC_ALL=C awk -F '\t' -v dest="$1" \
+    '$1 == "config" && $2 == dest { found = 1 } END { exit !found }' "${STATE}/manifest"
 }
 
 managed_configs() {
@@ -271,7 +317,7 @@ install_config_file() {
 
   # A work machine's own config wins; everywhere else it is backed up and replaced
   if [[ "$ACTIVE_PROFILE" == work && ( -e "$dest" || -L "$dest" ) ]] &&
-    ! is_shipped_version "$dest" "$src"; then
+    ! is_recorded_config "$dest" && ! is_shipped_version "$dest" "$src"; then
     printf 'Kept your existing %s, so the dotfiles version is not used\n' "$dest"
     return 0
   fi
@@ -281,14 +327,16 @@ install_config_file() {
     return 0
   fi
 
-  mkdir -p "$(dirname "$dest")"
+  make_dir "$(dirname "$dest")"
 
   # Never discard an edit: unedited older versions are in git, anything else gets its own backup
+  BACKUP=""
   if [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; then
     rm -f "$dest"
   elif [[ -e "$dest" || -L "$dest" ]]; then
     back_up "$dest"
   fi
+  is_recorded_config "$dest" || record "config	${dest}	${BACKUP}"
 
   if [[ -n "${MSYSTEM:-}" ]] || ! ln -s "$src" "$dest" 2>/dev/null; then
     cp "$src" "$dest"
@@ -308,7 +356,8 @@ upsert_block() {
   fi
 
   { printf '%s\n' "$begin"; cat; printf '%s\n' "$end"; } > "${TMP_WORK}/block"
-  mkdir -p "$(dirname "$target")"
+  make_dir "$(dirname "$target")"
+  save_original "$target" "$begin"
   : > "$old"
 
   if [[ "$target" == "${HOME}/.gitconfig" ]]; then
@@ -441,8 +490,12 @@ sync_agents_posix() {
   done
 }
 
+has_skills_entry() {
+  [[ -f "$GEMINI_JSON" ]] && grep -Fq 'agents/skills"' "$GEMINI_JSON"
+}
+
 sync_agents() {
-  local py="" item
+  local py="" item json_was_ours=0
   for item in python3 python; do
     if command -v "$item" >/dev/null 2>&1 &&
       "$item" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
@@ -452,11 +505,18 @@ sync_agents() {
   done
 
   if [[ "$DRY_RUN" -eq 0 ]]; then
-    mkdir -p "${XDG_CONFIG_HOME}/agents/skills"
+    make_dir "${XDG_CONFIG_HOME}/agents/skills"
     for item in $AGENT_LIST; do
-      mkdir -p "${HOME}/.${item}/skills"
+      make_dir "${HOME}/.${item}/skills"
     done
-    [[ "$AGENT_LIST" != *gemini* ]] || mkdir -p "$(dirname "$GEMINI_JSON")"
+    for item in "${MD_FILES[@]}"; do
+      [[ " ${AGENT_FILES[*]} " != *" ${item} "* ]] || save_original "$item" "$MD_BEGIN"
+    done
+    ! has_skills_entry || json_was_ours=1
+    if [[ "$AGENT_LIST" == *gemini* ]]; then
+      make_dir "$(dirname "$GEMINI_JSON")"
+      save_original "$GEMINI_JSON" 'agents/skills"'
+    fi
   fi
 
   if [[ -n "$py" && -r "${DOTFILES_DIR}/scripts/sync_agents.py" ]]; then
@@ -477,6 +537,47 @@ sync_agents() {
   else
     sync_agents_posix
   fi
+
+  # Remember the JSON we wrote: uninstall restores the original only if nobody edited it since
+  if [[ "$DRY_RUN" -eq 0 && "$json_was_ours" -eq 0 ]] && has_skills_entry; then
+    cp "$GEMINI_JSON" "${STATE}/skills.json.installed"
+  fi
+}
+
+company_git() {
+  # System-wide and XDG git settings only. ~/.gitconfig already wins by coming after our include.
+  local xdg="${XDG_CONFIG_HOME}/git/config"
+  [[ -f "$xdg" ]] || xdg=/dev/null
+  (cd / && GIT_CONFIG_GLOBAL="$xdg" git config "$@" 2>/dev/null)
+}
+
+write_work_git() {
+  # Repeat company values for the keys we set, because ~/.gitconfig outranks system-wide files.
+  local key value owner prefix
+  : > "$WORK_GIT"
+  while IFS= read -r key; do
+    [[ "$key" != include.path ]] || continue
+    if value="$(company_git --get "$key")"; then
+      # A switch written without a value means true, but git prints it as empty
+      if [[ -z "$value" && "$(company_git --type=bool --get "$key" || true)" == true ]]; then
+        value=true
+      fi
+      git config -f "$WORK_GIT" "$key" "$value"
+    elif [[ "$key" == gpg.format ]]; then
+      # A GPG key needs no format of its own, and our ssh default would break signing with it
+      case "$(cd / && git config --get user.signingkey 2>/dev/null || true)" in
+        ""|ssh-*|ecdsa-*|sk-*|key::*|*/*|*.pub) ;;
+        *) git config -f "$WORK_GIT" "$key" openpgp ;;
+      esac
+    fi
+  done < <(git config -f "$GIT_INCLUDE" --name-only --list)
+
+  # Nothing may leave a work machine for these public accounts. Fetching is unaffected.
+  for owner in brandon-fox First-ADE vindicta-platform; do
+    for prefix in "https://${GITHUB_HOST}/" "git@${GITHUB_HOST}:" "ssh://git@${GITHUB_HOST}/"; do
+      git config -f "$WORK_GIT" --add url./push-blocked-on-work-profile/.pushInsteadOf "${prefix}${owner}/"
+    done
+  done
 }
 
 ensure_git_include() {
@@ -484,23 +585,202 @@ ensure_git_include() {
 
   # Leave an include from an older install where it is, unless this is a work machine
   if [[ "$ACTIVE_PROFILE" != work && -f "$gitconfig" ]] &&
-    grep -Fq -e "$GIT_INCLUDE" -e "$OLD_GIT_INCLUDE" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
+    grep -Fq -e "$GIT_INCLUDE" -e "$OLD_GIT_INCLUDE" -e "$(git_path "$OLD_GIT_INCLUDE")" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
     return 0
   fi
 
-  printf '[include]\n\tpath = "%s"\n' "$GIT_INCLUDE" | upsert_block "$gitconfig"
+  {
+    printf '[include]\n\tpath = "%s"\n' "$GIT_INCLUDE"
+    if [[ "$ACTIVE_PROFILE" == work ]]; then
+      [[ "$DRY_RUN" -eq 1 ]] || write_work_git
+      printf '[include]\n\tpath = "%s"\n' "$(git_path "$WORK_GIT")"
+    fi
+  } | upsert_block "$gitconfig"
 }
 
+plan() {
+  # In a dry run, print the step and tell the caller to skip it.
+  [[ "$DRY_RUN" -eq 1 ]] || return 1
+  printf '[dry-run] %s\n' "$1"
+}
+
+same_text() {
+  # Equal apart from carriage returns and blank lines at the end, which our edits may normalize.
+  [[ "$(LC_ALL=C tr -d '\r\000' < "$1")" == "$(LC_ALL=C tr -d '\r\000' < "$2")" ]]
+}
+
+put_back() {
+  # Replace file $1 with cleaned text $2, or with the exact original when only our part changed.
+  local saved="${STATE}/saved$1"
+  if [[ -f "$saved" ]] && same_text "$saved" "$2"; then
+    cat "$saved" > "$1"
+    touch -r "$saved" "$1"
+  elif [[ ! -s "$2" && ! -f "$saved" ]]; then
+    rm -f "$1"
+  else
+    cat "$2" > "$1"
+  fi
+}
+
+uninstall_file_edits() {
+  local f begin end clean="${TMP_WORK}/clean"
+  for f in "${RC_FILES[@]}" "${MD_FILES[@]}"; do
+    [[ -f "$f" ]] || continue
+    begin="$RC_BEGIN"; end="$RC_END"
+    case "$f" in *.md) begin="$MD_BEGIN"; end="$MD_END" ;; esac
+    if [[ "$f" == "${HOME}/.gitconfig" ]]; then
+      strip_git "$f" > "$clean"
+    else
+      strip_block "$f" "$begin" "$end" > "$clean"
+    fi
+    grep -Fxq -- "$begin" "$f" || ! same_text "$f" "$clean" || continue
+    plan "remove the dotfiles block from $f" || put_back "$f" "$clean"
+  done
+
+  for f in "${XDG_CONFIG_HOME}/dotfiles/local.env" "${XDG_CONFIG_HOME}/dotfiles/local.ps1"; do
+    grep -Fqs DOTFILES_OVERLAY_DIR "$f" || continue
+    # shellcheck disable=SC2016
+    grep -Ev '^(export |\$env:)DOTFILES_OVERLAY_DIR' "$f" > "$clean" || true
+    plan "detach the overlay in $f" || put_back "$f" "$clean"
+  done
+
+  if [[ -f "$GEMINI_JSON" && -f "${STATE}/skills.json.installed" ]]; then
+    if ! cmp -s "$GEMINI_JSON" "${STATE}/skills.json.installed"; then
+      printf 'Left %s because it changed since the install. Remove its agents/skills entry by hand.\n' "$GEMINI_JSON"
+    elif ! plan "restore $GEMINI_JSON"; then
+      : > "$clean"
+      if [[ -f "${STATE}/saved${GEMINI_JSON}" ]]; then
+        cp "${STATE}/saved${GEMINI_JSON}" "$clean"
+      fi
+      put_back "$GEMINI_JSON" "$clean"
+    fi
+  fi
+}
+
+uninstall_configs() {
+  local src dest bak target
+  while IFS='	' read -r src dest; do
+    [[ -e "$dest" || -L "$dest" ]] || continue
+    target="$(readlink "$dest" 2>/dev/null || true)"
+    if [[ "$target" == "$src" || ( -n "$target" && ! -e "$dest" && "$target" == */"${src#"${DOTFILES_DIR}/"}" ) ]]; then
+      if [[ -f "$dest" ]] && ! is_shipped_version "$src" "$src"; then
+        # Edits made through the link live only in the clone, so save them before it is deleted
+        plan "back up your edited $dest" || { cp "$dest" "${TMP_WORK}/edited" && rm -f "$dest" && cp "${TMP_WORK}/edited" "$dest" && back_up "$dest"; }
+      else
+        plan "remove $dest" || rm -f "$dest"
+      fi
+    elif is_recorded_config "$dest"; then
+      if [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; then
+        plan "remove $dest" || rm -f "$dest"
+      else
+        plan "back up your edited $dest" || back_up "$dest"
+      fi
+    fi
+  done < <(managed_configs)
+
+  [[ -f "${STATE}/manifest" ]] || return 0
+  while IFS='	' read -r src dest bak; do
+    [[ "$src" == config && -n "$bak" ]] && [[ -e "$bak" || -L "$bak" ]] || continue
+    plan "restore $dest from $bak" || mv "$bak" "$dest"
+  done < "${STATE}/manifest"
+}
+
+uninstall_skills() {
+  local dir name dest root ours overlay_dir="${XDG_CONFIG_HOME}/dotfiles/overlay"
+  for dir in "${XDG_CONFIG_HOME}/agents/skills" "${HOME}/.claude/skills" "${HOME}/.gemini/skills" "${HOME}/.codex/skills"; do
+    [[ -d "$dir" ]] || continue
+    for dest in "$dir"/*; do
+      name="$(basename "$dest")"
+      ours=0
+      if [[ -L "$dest" ]]; then
+        # Our links point into the clone, or are listed in the marker for overlay skills
+        case "$(readlink "$dest")" in "${DOTFILES_DIR}"/skills/*) ours=1 ;; esac
+        ! managed_skill_names "$dir" | grep -Fxq -- "$name" || ours=1
+      elif [[ -d "$dest" ]] && managed_skill_names "$dir" | grep -Fxq -- "$name"; then
+        for root in "${DOTFILES_DIR}/skills" "${overlay_dir}/skills"; do
+          ! diff -rq "${root}/${name}" "$dest" >/dev/null 2>&1 || ours=1
+        done
+        [[ "$ours" -eq 1 ]] || printf 'Left %s because it differs from the dotfiles version\n' "$dest"
+      fi
+      if [[ "$ours" -eq 1 ]]; then
+        plan "remove $dest" || rm -rf "$dest"
+      fi
+    done
+    [[ "$DRY_RUN" -eq 1 ]] || rm -f "${dir}/.dotfiles-managed.json"
+  done
+}
+
+uninstall_all() {
+  local cfg="${XDG_CONFIG_HOME}/dotfiles" f kind dir mise_bin
+  # Our block may be in files of an agent that is no longer selected
+  for f in "${MD_FILES[@]}"; do
+    ! grep -Fqs "$MD_BEGIN" "$f" || AGENT_FILES+=("$f")
+  done
+  [[ ! -f "${STATE}/skills.json.installed" ]] || AGENT_FILES+=("$GEMINI_JSON")
+  check_editable
+  uninstall_file_edits
+  uninstall_configs
+  uninstall_skills
+
+  mise_bin="$(command -v mise 2>/dev/null || true)"
+  if [[ -z "$mise_bin" && -x "${HOME}/.local/bin/mise" ]]; then
+    mise_bin="${HOME}/.local/bin/mise"
+  fi
+  if [[ -n "$mise_bin" ]]; then
+    plan "stop trusting $DOTFILES_DIR in mise" || "$mise_bin" trust --untrust "$DOTFILES_DIR" >/dev/null 2>&1 || true
+  fi
+  if [[ -f "${STATE}/manifest" ]] && grep -Fxq mise "${STATE}/manifest"; then
+    printf 'mise and the tools it installed are still here. "mise implode" removes all of them, including tools you added.\n'
+  fi
+
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    for f in profile agents; do
+      if [[ -f "${STATE}/saved${cfg}/${f}" ]]; then
+        cp -p "${STATE}/saved${cfg}/${f}" "${cfg}/${f}"
+      else
+        rm -f "${cfg:?}/${f}"
+      fi
+    done
+    [[ ! -L "${cfg}/overlay" ]] || rm -f "${cfg}/overlay"
+    rm -f "$WORK_GIT"
+    if [[ -f "${STATE}/manifest" ]]; then
+      cp "${STATE}/manifest" "${TMP_WORK}/manifest"
+      rm -rf "${STATE:?}"
+      # Deepest first; rmdir leaves any directory that now holds something else
+      while IFS='	' read -r kind dir; do
+        [[ "$kind" != dir ]] || rmdir "$dir" 2>/dev/null || true
+      done < <(LC_ALL=C sort -r "${TMP_WORK}/manifest")
+    fi
+    printf 'Dotfiles removed. Open a new shell, then delete %s if you no longer need it.\n' "$DOTFILES_DIR"
+  fi
+}
+
+if [[ "$UNINSTALL" -eq 1 ]]; then
+  uninstall_all
+  exit 0
+fi
+
+if [[ "$ACTIVE_PROFILE" == work ]] && ! command -v git >/dev/null 2>&1; then
+  printf 'The work profile needs git to keep company settings. Nothing changed.\n' >&2
+  exit 1
+fi
 check_editable
 
 # 1. Create base XDG directories
+FIRST_INSTALL=0
+[[ -f "${STATE}/manifest" ]] || FIRST_INSTALL=1
 for dir in "${XDG_CONFIG_HOME}/dotfiles" "${XDG_CONFIG_HOME}/mise" "${XDG_CONFIG_HOME}/git" "${HOME}/.local/bin"; do
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '[dry-run] mkdir -p %s\n' "$dir"
   else
-    mkdir -p "$dir"
+    make_dir "$dir"
   fi
 done
+if [[ "$FIRST_INSTALL" -eq 1 && "$DRY_RUN" -eq 0 && ! -d "${XDG_CONFIG_HOME}/agents" ]]; then
+  # Without our agent files this is a new home, so these can only be the person's own
+  save_original "${XDG_CONFIG_HOME}/dotfiles/profile" brandon-fox/dotfiles
+  save_original "${XDG_CONFIG_HOME}/dotfiles/agents" brandon-fox/dotfiles
+fi
 
 # 2. Persist profile if specified or not yet set
 if [[ -n "$PROFILE" ]]; then
@@ -529,6 +809,8 @@ if [[ -n "$OVERLAY" ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '[dry-run] %s/bin/dotfiles-overlay attach %s\n' "$DOTFILES_DIR" "$OVERLAY"
   else
+    save_original "${XDG_CONFIG_HOME}/dotfiles/local.env" DOTFILES_OVERLAY_DIR
+    save_original "${XDG_CONFIG_HOME}/dotfiles/local.ps1" DOTFILES_OVERLAY_DIR
     env DOTFILES_DIR="$DOTFILES_DIR" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" "${DOTFILES_DIR}/bin/dotfiles-overlay" attach "$OVERLAY"
   fi
 fi
@@ -541,7 +823,9 @@ if [[ "$INSTALL_MISE" -eq 1 ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
     "${DOTFILES_DIR}/bin/dotfiles-mise-bootstrap" --dry-run
   else
+    [[ -x "${HOME}/.local/bin/mise" ]] || command -v mise >/dev/null 2>&1 || new_mise=1
     "${DOTFILES_DIR}/bin/dotfiles-mise-bootstrap"
+    [[ -z "${new_mise:-}" ]] || record mise
   fi
 fi
 

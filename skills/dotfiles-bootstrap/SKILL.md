@@ -30,6 +30,8 @@ Use this skill when setting up a new machine, devcontainer, or locked-down corpo
      .\install.ps1 -ProfileName <personal|work|devcontainer> [-Agents claude,gemini,codex]
      ```
 
+   - To remove it on Linux or macOS: `./install.sh --uninstall` (preview with `--dry-run`).
+
 3. **Attach a private overlay (optional, for corporate or private configs)**:
    ```bash
    dotfiles-overlay init ~/src/dotfiles-overlay

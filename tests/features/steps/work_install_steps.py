@@ -13,6 +13,8 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from tests.test_work_install import CompanyHome  # noqa: E402
 
+REPO_URL = "https://github.com/brandon-fox/dotfiles.git"
+
 
 @given("a home folder with company settings")
 def step_company_home(context) -> None:
@@ -31,6 +33,13 @@ def step_damaged(context, rel: str) -> None:
 @when("I install the work profile")
 def step_install(context) -> None:
     context.result = context.company.installer("--profile work --agents all --yes")
+
+
+@when("I install the work profile and then uninstall it")
+def step_round_trip(context) -> None:
+    context.company.install()
+    assert context.company.tree() != context.before
+    context.company.uninstall()
 
 
 @then("every file is exactly as it was")
@@ -53,3 +62,14 @@ def step_git_value(context, value: str, key: str) -> None:
 def step_skill(context, name: str) -> None:
     assert context.result.returncode == 0, context.result.stderr
     assert context.company.read(f".claude/skills/{name}/SKILL.md") == "company version\n"
+
+
+@then("a clone of the public repo cannot push but can still fetch")
+def step_push_blocked(context) -> None:
+    res = context.company.run(
+        f"git init -q r && cd r && git remote add origin {REPO_URL} && "
+        "git remote get-url --push origin && git remote get-url origin"
+    )
+    push, fetch = res.stdout.split()
+    assert "push-blocked-on-work-profile" in push
+    assert fetch == REPO_URL
