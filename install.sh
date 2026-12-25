@@ -508,6 +508,8 @@ has_skills_entry() {
 
 sync_agents() {
   local py="" item json_was_ours=0
+  # Apple's Python would otherwise leave a bytecode cache in ~/Library
+  local -x PYTHONDONTWRITEBYTECODE=1
   for item in python3 python; do
     if command -v "$item" >/dev/null 2>&1 &&
       "$item" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
@@ -618,7 +620,7 @@ ensure_git_include() {
 
   # Leave an include from an older install where it is, unless this is a work machine
   if [[ "$ACTIVE_PROFILE" != work && -f "$gitconfig" ]] &&
-    grep -Fq -e "$GIT_INCLUDE" -e "$OLD_GIT_INCLUDE" -e "$(git_path "$OLD_GIT_INCLUDE")" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
+    grep -Fq -e "$GIT_INCLUDE" -e "$(git_path "$OLD_GIT_INCLUDE")" "$gitconfig" && ! grep -Fxq "$RC_BEGIN" "$gitconfig"; then
     return 0
   fi
 

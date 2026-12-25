@@ -186,7 +186,7 @@ def test_uninstall_keeps_an_edited_config(tmp_path: pathlib.Path) -> None:
     box.install("--profile personal --yes")
     starship = box.home / ".config" / "starship.toml"
     starship.unlink()
-    starship.write_text("# my prompt\n", encoding="utf-8")
+    box.file(".config/starship.toml", "# my prompt\n")
     box.uninstall()
     assert box.read(".config/starship.toml") == "# my prompt\n"
 
@@ -352,9 +352,7 @@ def test_signing_with_the_default_gpg_key_still_works(tmp_path: pathlib.Path) ->
 
 def test_include_from_powershell_is_recognised(tmp_path: pathlib.Path) -> None:
     box = CompanyHome(tmp_path)
-    path = f"{to_bash_path(REPO_ROOT, BASH_EXE)}/config/git/defaults"
-    if not POSIX:
-        path = f"{REPO_ROOT.as_posix()}/config/git/defaults"
+    path = f"{REPO_ROOT.as_posix()}/config/git/defaults"
     box.file(".gitconfig", f"[include]\r\n\tpath = {path}\r\n{GITCONFIG}")
     box.install()
     assert box.git("fetch.prune") == "false"
@@ -438,7 +436,7 @@ def test_overlay_wins_over_company_settings_and_detaches(
 
 def test_include_from_an_older_install_moves_only_on_a_work_machine(tmp_path: pathlib.Path) -> None:
     box = CompanyHome(tmp_path)
-    include = f"[include]\n\tpath = {to_bash_path(REPO_ROOT, BASH_EXE)}/config/git/config\n"
+    include = f"[include]\n\tpath = {REPO_ROOT.as_posix()}/config/git/config\n"
     box.file(".gitconfig", f"{GITCONFIG}\n{include}")
     box.install("--profile personal --yes")
     assert box.read(".gitconfig") == f"{GITCONFIG}\n{include}"
