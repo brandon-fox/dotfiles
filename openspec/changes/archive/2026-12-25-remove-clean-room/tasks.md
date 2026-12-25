@@ -5,4 +5,4 @@
 - [x] 1.3 Add scenarios for overlay content staying out of the clone and for an install with no network or admin rights
 - [x] 1.4 Remove the simulator's commands, tasks, CI job, skill, and docs, and replace ADR 0005 with ADR 0010
 - [x] 1.5 Delete `scripts/cleanroom.py` and its tests in a second PR
-- [ ] 1.6 Archive this change after both PRs merge
+- [x] 1.6 Archive this change after both PRs merge

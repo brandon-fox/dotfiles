@@ -1,44 +1,95 @@
-# Feature Catalog & Scope Definition
+# Feature Catalog
 
-This document defines the canonical feature surface (`F1`–`F8`) of `brandon-fox/dotfiles`, how each capability behaves across supported platforms, its primary implementation and specs, and what is explicitly excluded by [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md).
+What each feature does, what it promises, and where it stops. The linked `.feature` files hold the scenarios that CI runs.
 
-## Feature Matrix (`F1`–`F8`)
+| ID | Feature | Scenarios | Decision |
+| --- | --- | --- | --- |
+| **F1** | [Install and update](#install-and-update-f1) | [dotfiles_lifecycle](../tests/features/dotfiles_lifecycle.feature), [work_install](../tests/features/work_install.feature) | [ADR 0002](adr/0002-zero-dependency-bootstrap-and-overlays.md) |
+| **F2** | [Profiles and shells](#profiles-and-shells-f2) | [shell_and_profiles](../tests/features/shell_and_profiles.feature) | [ADR 0006](adr/0006-tool-selections-and-alternatives.md), [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md) |
+| **F3** | [Tasks for any repo](#tasks-for-any-repo-f3) | [tasks](../tests/features/tasks.feature) | [ADR 0001](adr/0001-layout-and-delegation.md) |
+| **F4** | [Private overlay and company TLS](#private-overlay-and-company-tls-f4) | [corporate_overlay](../tests/features/corporate_overlay.feature), [work_install](../tests/features/work_install.feature) | [ADR 0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md) |
+| **F5** | [Agent rules](#agent-rules-f5) | [agent_context_and_skills](../tests/features/agent_context_and_skills.feature) | [ADR 0004](adr/0004-global-agent-context-and-portable-skills.md) |
+| **F6** | [Agent skills](#agent-skills-f6) | [agent_context_and_skills](../tests/features/agent_context_and_skills.feature) | [ADR 0004](adr/0004-global-agent-context-and-portable-skills.md) |
+| **F7** | [Leak and push guards](#leak-and-push-guards-f7) | [governance](../tests/features/governance.feature), [work_install](../tests/features/work_install.feature) | [ADR 0010](adr/0010-governance-without-clean-rooms.md) |
+| **F8** | [Self-checks and CI](#self-checks-and-ci-f8) | [local_verify](../tests/features/local_verify.feature), [governance](../tests/features/governance.feature) | [ADR 0008](adr/0008-oss-scanners-and-ci-automations.md) |
 
-| ID | Feature | Summary & Guarantees | Primary Entrypoints | BDD Spec & ADR |
+## Install and update (F1)
+
+[install.sh](../install.sh) and [install.ps1](../install.ps1) set up a machine, and `dupdate` keeps it current.
+
+- **Promises:** needs no admin rights and no package manager. Running it again changes nothing extra. It edits only a marked block in your shell files, and backs up an edited config before replacing it.
+- **Undo:** `./install.sh --uninstall` puts the original files back, keeps what you added since, and names anything left for you to clean up.
+- **Limits:** `--install-mise` does not work in Git Bash, so install mise from PowerShell there. Uninstall is for Linux and macOS; Windows has [manual steps](guides/getting-started.md#8-switching-profiles-or-uninstalling-cleanly). `dupdate` stops without changes if the clone is not on `main` or has local commits.
+
+## Profiles and shells (F2)
+
+The `personal`, `work` and `devcontainer` profiles load their own settings and pinned [mise tools](../config/mise). The shell files cover Bash, Zsh, Windows PowerShell 5.1 and PowerShell 7.
+
+- **Promises:** the base config holds only `uv` and `pre-commit`, and a test caps it at three tools. Missing optional tools never break the shell. Containers are detected and get the light profile.
+- **Limits:** the `ls` and git shortcuts exist in Bash and Zsh only. In the `personal` and `work` profiles, Python is pinned to a minor version, and `personal` follows the Node LTS line.
+
+## Tasks for any repo (F3)
+
+[tasks.toml](../tasks.toml) adds five `mise run` tasks that work in any git repository: `setup`, `pre-push`, `help`, `init-agent-rules` and `sync-agents`.
+
+- **Promises:** `setup` never overwrites a hook it did not write. The leak and author checks come from one pinned shared repo, so projects do not drift apart.
+- **Limits:** a repo is protected only after you run `mise run setup` in it, and the machine needs mise and uv.
+
+## Private overlay and company TLS (F4)
+
+[dotfiles-overlay](../bin/dotfiles-overlay) attaches a private folder that holds company settings, certificates, agent rules and skills.
+
+- **Promises:** overlay content never lands in this clone. One certificate bundle is passed to curl, git, Node, pip, uv and the AWS CLI, and TLS checks are never turned off. Local addresses always bypass the proxy.
+- **Limits:** you create and back up the overlay yourself.
+
+## Agent rules (F5)
+
+[sync_agents.py](../scripts/sync_agents.py) builds one `AGENTS.md` from shared rules, the profile, the overlay and local notes.
+
+- **Promises:** Claude, Gemini and Codex folders are touched only when you ask with `--agents`. Your own text in their instruction files is kept.
+- **Limits:** the rules guide an agent. They cannot force it to comply.
+
+## Agent skills (F6)
+
+Six skills in [skills/](../skills): `grill-me`, `spec-first-adr`, `mise-cross-platform`, `dotfiles-bootstrap`, `corp-tls-proxy-debug` and `public-repo-hygiene`.
+
+- **Promises:** CI checks every skill's metadata and links. A skill folder of yours with the same name is kept.
+- **Limits:** CI checks their format, not how well an agent follows them.
+
+## Leak and push guards (F7)
+
+[check_leaks.py](../scripts/check_leaks.py) looks for home paths, secrets, personal emails, internal hosts and your private terms. A `work` install also refuses pushes to personal public repos.
+
+- **Promises:** a finding names the rule and the line, never the matched text. On Linux and macOS, git itself refuses the push, with no hook or Python needed.
+- **Limits:** the push guard stops accidents, not intent. The [work guide](guides/corporate-and-cleanroom.md) lists what gets past it. On Windows it needs the pre-push hook.
+
+## Self-checks and CI (F8)
+
+`dotfiles-doctor` and `dotfiles-verify` (`ddoc` and `dverify` in PowerShell) report what is wrong with an install.
+
+- **Promises:** every pull request runs the tests on Linux, macOS and Windows, plus CodeQL, Gitleaks, zizmor, actionlint and dependency review. Every GitHub Action is pinned to a commit.
+- **Limits:** see the CI column below for what is not tested.
+
+## Platform support
+
+| Environment | Installer | Shells | Config files | Tested in CI |
 | --- | --- | --- | --- | --- |
-| **F1** | **Zero-Dependency Cross-Platform Bootstrap** | Idempotent installs without `sudo`, admin rights, or Windows Developer Mode symlinks; keeps a backup of every edited config, updates in one command (`dupdate`), restores the original files with `install.sh --uninstall`, and isolates dotfiles logic inside delimited managed blocks. | [install.sh](../install.sh), [install.ps1](../install.ps1) | [dotfiles_lifecycle.feature](../tests/features/dotfiles_lifecycle.feature), [ADR 0002](adr/0002-zero-dependency-bootstrap-and-overlays.md) |
-| **F2** | **Profile-Aware Shells & Minimal `mise` Toolchains** | Auto-detects `DOTFILES_OS` (`linux`, `macos`, `wsl`, `gitbash`, `devcontainer`), resolves `personal` / `work` / `devcontainer` via `DOTFILES_PROFILE` & `MISE_ENV`, skips `starship` under `TERM=dumb`, and keeps base `config/mise/config.toml` limited to core task runners. | [shell/env.sh](../shell/env.sh), [powershell/profile.ps1](../powershell/profile.ps1), [config/mise/config.toml](../config/mise/config.toml) | [shell_and_profiles.feature](../tests/features/shell_and_profiles.feature), [ADR 0006](adr/0006-tool-selections-and-alternatives.md), [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md) |
-| **F3** | **Global `mise` Tasks & `repo-template` Delegation** | Five cross-platform PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`) delegating `leak-scan`, `noreply-author`, and `AGENTS.md` to SHA-pinned `brandon-fox/repo-template` plus three repo dev tasks (`lint`, `test`, `bdd`). | [tasks.toml](../tasks.toml), [mise.toml](../mise.toml), [scripts/_dotfiles.py](../scripts/_dotfiles.py) | [tasks.feature](../tests/features/tasks.feature), [ADR 0001](adr/0001-layout-and-delegation.md) |
-| **F4** | **Private Overlays & Corporate TLS / Proxy Isolation** | Attaches external private overlays without repo edits, wires corporate CA bundles across 8 TLS variables without disabling certificate verification, and ensures `NO_PROXY` always protects `localhost`, `127.0.0.1`, and `::1`. | [bin/dotfiles-overlay](../bin/dotfiles-overlay), [shell/corp-tls.sh](../shell/corp-tls.sh), [powershell/corp-tls.ps1](../powershell/corp-tls.ps1) | [corporate_overlay.feature](../tests/features/corporate_overlay.feature), [ADR 0003](adr/0003-corporate-lockdown-and-public-repo-isolation.md) |
-| **F5** | **Modular Global Agent Context & Opt-In Harnesses** | Layers `context/base.md`, profile rules, overlay `context.md`, and local `context.local.md` into `${XDG_CONFIG_HOME}/agents/AGENTS.md`; wires `~/.claude`, `~/.gemini`, and `~/.codex` only on opt-in `--agents` / `-Agents` without overwriting host instructions or unmanaged skills. | [context/base.md](../context/base.md), [scripts/sync_agents.py](../scripts/sync_agents.py), [bin/dotfiles-agents](../bin/dotfiles-agents) | [agent_context_and_skills.feature](../tests/features/agent_context_and_skills.feature), [ADR 0004](adr/0004-global-agent-context-and-portable-skills.md) |
-| **F6** | **Portable Strictly Validated 6-Skill Suite** | Ships `grill-me`, `spec-first-adr`, `mise-cross-platform`, `dotfiles-bootstrap`, `corp-tls-proxy-debug`, and `public-repo-hygiene` with multi-harness manifests (`0.2.0`) and strict frontmatter/relative-link checks. | [skills/](../skills), [scripts/check_skills.py](../scripts/check_skills.py), [bin/dotfiles-skills](../bin/dotfiles-skills) | [agent_context_and_skills.feature](../tests/features/agent_context_and_skills.feature), [ADR 0004](adr/0004-global-agent-context-and-portable-skills.md) |
-| **F7** | **Leak & Push Guards** | `dotfiles-leak-check` rejects home paths, secrets, non-noreply emails, internal hosts, and private terms without printing them; `work_push_guard` blocks pushes from `work` to personal public remotes. | [scripts/pre_push.py](../scripts/pre_push.py), [scripts/check_leaks.py](../scripts/check_leaks.py) | [governance.feature](../tests/features/governance.feature), [ADR 0010](adr/0010-governance-without-clean-rooms.md) |
-| **F8** | **Self-Verification & Personal-Agent Governance** | Diagnostics (`dotfiles-doctor`, `dotfiles-verify`, `Get-DotfilesStatus`, `Test-DotfilesSetup`) plus SHA-pinned CI matrix, CodeQL, Gitleaks, `zizmor`, `actionlint`, Dependency Review, OpenSSF Scorecard, `mypy`, `PSScriptAnalyzer`, Dependabot, SonarCloud, First-ADE axioms (`A1`, `A8`, `A9`), and PR gates. | [bin/dotfiles-doctor](../bin/dotfiles-doctor), [bin/dotfiles-verify](../bin/dotfiles-verify), [scripts/check_axioms.py](../scripts/check_axioms.py), [security.yml](../.github/workflows/security.yml), [pr-gate.yml](../.github/workflows/pr-gate.yml) | [local_verify.feature](../tests/features/local_verify.feature), [governance.feature](../tests/features/governance.feature), [ADR 0010](adr/0010-governance-without-clean-rooms.md), [ADR 0008](adr/0008-oss-scanners-and-ci-automations.md) |
+| Windows PowerShell 5.1 and 7 | `install.ps1` | PowerShell | Copied | Yes, including mise and its tools on a clean home |
+| Git Bash on Windows | `install.sh` | Bash | Copied | Yes |
+| macOS | `install.sh` | Zsh, Bash | Linked | Yes, on Intel. A real work install with its tools also runs on Apple silicon and Intel |
+| Linux | `install.sh` | Bash, Zsh | Linked | Yes, on Ubuntu, without installing the tools |
+| Devcontainers, Codespaces | `install.sh --yes` | Bash, Zsh | Linked | Profile detection only |
+| WSL2 | `install.sh` | Bash, Zsh | Linked | No, only the Ubuntu run |
 
-## Platform & Profile Support Matrix
+## Left out on purpose
 
-| Environment | Bootstrap | Supported Shells | Profile Default | Symlink Mode | CI Coverage |
-| --- | --- | --- | --- | --- | --- |
-| **Linux / WSL2** | `./install.sh` | Bash, Zsh | `personal` | Native symlinks | `ubuntu-latest` (`lint`, `test`, `security`) |
-| **macOS** | `./install.sh` | Zsh, Bash | `personal` | Native symlinks | `macos-latest` (`test`) |
-| **Devcontainers / Codespaces** | `./install.sh --yes` | Bash, Zsh | `devcontainer` (auto) | Native symlinks | auto-detect tests (`test`) |
-| **Git Bash (Windows)** | `./install.sh` | MSYS2 Bash | `personal` | Symlink-free copies (`MSYSTEM`) | `windows-latest` (`test`, `behave`) |
-| **Windows PowerShell 5.1 / 7+** | `.\install.ps1` | PowerShell / `pwsh` | `personal` | Symlink-free copies, UTF-8 no-BOM | `windows-latest` (`PSScriptAnalyzer`, `pwsh`, `powershell.exe` 5.1) |
+- Editor and IDE configs.
+- Window manager themes, OS settings and registry tweaks.
+- Shell plugin managers such as Oh My Zsh.
+- Encrypted secrets in the repo. Private values belong in the overlay or `~/.config/dotfiles/local.*`.
 
-## Change Workflow
+[ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md) has the reasons.
 
-New work starts as an OpenSpec change under [openspec/changes/](../openspec/changes/) and is checked by `openspec validate --all --strict`. The `.feature` files above stay the executable truth; [scripts/check_openspec.py](../scripts/check_openspec.py) fails when an OpenSpec scenario has no behave scenario of the same name. See [ADR 0009](adr/0009-openspec-change-workflow.md).
+## How a feature changes
 
-## Explicit Non-Goals (YAGNI)
-
-To keep startup fast and verification predictable, this repository intentionally excludes (see [ADR 0007](adr/0007-minimalism-and-yagni-boundaries.md)):
-- Full editor/IDE configs (Neovim distributions, VS Code extension packs, Emacs configs).
-- Window-manager themes, OS defaults/Registry tweaks, or shell plugin managers (`oh-my-zsh`, `zinit`).
-- In-repo encrypted secret stores (`sops`, `git-crypt`, `age`)—confidential material belongs solely in an external overlay or `~/.config/dotfiles/local.*`.
-
-## Related Guides
-
-- [Getting Started & Cross-Platform Usage](guides/getting-started.md)
-- [Corporate Lockdowns & Overlays](guides/corporate-and-cleanroom.md)
-- [Global Agent Context & Portable Skills](guides/agents-and-skills.md)
-- [Architecture & Load Order](architecture.md)
+A change starts as a proposal in [openspec/changes/](../openspec/changes/). The `.feature` files stay the source of truth for behavior, and [check_openspec.py](../scripts/check_openspec.py) fails CI when a proposal's scenario has no match there. [ADR 0009](adr/0009-openspec-change-workflow.md) explains the split.

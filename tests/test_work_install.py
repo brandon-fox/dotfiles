@@ -505,6 +505,15 @@ def test_first_install_downloads_with_the_company_certificate(tmp_path: pathlib.
     box.file(".config/dotfiles/local.env", saved)
     assert "old\nold\nsystem=false\n" in box.install(plain)
 
+    # A fallback in local.env keeps the value that is already set, and a preview runs none of it
+    fallback = 'export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-false}"\ntouch "$HOME/ran"\n'
+    box.file(".config/dotfiles/local.env", fallback)
+    preview = "--profile work --skip-mise --dry-run"
+    assert box.run(f"{script} {preview}").returncode == 0
+    assert not (box.home / "ran").exists()
+    kept = box.run(f"UV_SYSTEM_CERTS=true {script} {plain}")
+    assert "system=true\n" in kept.stdout
+
 
 def test_include_from_an_older_install_moves_only_on_a_work_machine(tmp_path: pathlib.Path) -> None:
     box = CompanyHome(tmp_path)

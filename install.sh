@@ -896,8 +896,9 @@ if [[ -n "${DOTFILES_CA_BUNDLE:-}" && -r "${OVERLAY:-/nonexistent}/certs/ca-bund
   done
 fi
 for name in DOTFILES_OVERLAY_DIR DOTFILES_CA_BUNDLE HTTPS_PROXY UV_SYSTEM_CERTS; do
+  [[ "$DRY_RUN" -eq 0 ]] || break  # a preview runs nothing of yours
   # shellcheck disable=SC1091
-  value="$(set +eu; unset "$name"; . "${XDG_CONFIG_HOME}/dotfiles/local.env" >/dev/null 2>&1; printf '%s' "${!name:-}")"
+  value="$(set +eu; . "${XDG_CONFIG_HOME}/dotfiles/local.env" >/dev/null 2>&1; printf '%s' "${!name:-}")"
   [[ -z "$value" ]] || export "$name=$value"
 done
 DOTFILES_OVERLAY_DIR="${DOTFILES_OVERLAY_DIR:-${XDG_CONFIG_HOME}/dotfiles/overlay}"
