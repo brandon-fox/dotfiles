@@ -42,6 +42,9 @@ Use this skill when setting up a new machine, devcontainer, or locked-down corpo
    dotfiles-mise-bootstrap --dry-run
    dotfiles-mise-bootstrap
    ```
+   On Windows, `.\install.ps1 -InstallMise` installs a pinned mise and the profile's tools.
+
+5. **Update an existing machine**: run `dotfiles-update` or `Update-Dotfiles` (`dupdate`).
 
 ## Verification
 - Run `dotfiles-doctor --json` and `dotfiles-verify --json` (confirm `ok: true`, `errors: 0`, `agents_context_ok: true`, and `skills_count >= 7`).

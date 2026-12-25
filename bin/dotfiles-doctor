@@ -94,6 +94,27 @@ else
   errors=$((errors + 1))
 fi
 
+# Commits behind origin/main; "null" when unknown (offline, not on main, no git)
+commits_behind="null"
+if [ -n "$git_path" ] && [ -e "${DOTFILES_DIR}/.git" ] \
+  && [ "$(git -C "$DOTFILES_DIR" symbolic-ref --short -q HEAD 2>/dev/null || true)" = "main" ]; then
+  # A blocked network can hang git for minutes, so stop after ten seconds (macOS has no `timeout`)
+  GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES_DIR" fetch --quiet origin main >/dev/null 2>&1 &
+  fetch_pid=$!
+  ticks=0
+  while kill -0 "$fetch_pid" 2>/dev/null && [ "$ticks" -lt 100 ]; do
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  kill "$fetch_pid" 2>/dev/null || true
+  if wait "$fetch_pid" 2>/dev/null; then
+    commits_behind="$(git -C "$DOTFILES_DIR" rev-list --count HEAD..origin/main 2>/dev/null || printf 'null')"
+  fi
+  if [ "$commits_behind" != "null" ] && [ "$commits_behind" -gt 0 ]; then
+    warnings=$((warnings + 1))
+  fi
+fi
+
 python_path=""
 for _py_cand in python3 python; do
   if command -v "$_py_cand" >/dev/null 2>&1 && "$_py_cand" -c 'import sys' >/dev/null 2>&1; then
@@ -155,6 +176,7 @@ if [ "$JSON_OUT" -eq 1 ]; then
   printf '  "git_path": "%s",\n' "$(json_escape "$git_path")"
   printf '  "git_version": "%s",\n' "$(json_escape "$git_version")"
   printf '  "git_email": "%s",\n' "$(json_escape "$git_email")"
+  printf '  "commits_behind": %s,\n' "$commits_behind"
   printf '  "python_path": "%s",\n' "$(json_escape "$python_path")"
   printf '  "uv_path": "%s",\n' "$(json_escape "$uv_path")"
   printf '  "skills_ok": %s,\n' "$skills_ok"
@@ -173,6 +195,11 @@ else
   printf '  Proxy            : active=%s, no_proxy_ok=%s\n' "$proxy_active" "$proxy_ok"
   printf '  mise             : %s (%s)\n' "${mise_path:-<not installed>}" "${mise_version:-n/a}"
   printf '  git              : %s (%s)\n' "${git_path:-<missing>}" "${git_email:-<no email>}"
+  case "$commits_behind" in
+    null) printf '  Updates          : unknown (offline or not on main)\n' ;;
+    0) printf '  Updates          : up to date with main\n' ;;
+    *) printf '  Updates          : %s commit(s) behind main; run dotfiles-update\n' "$commits_behind" ;;
+  esac
   printf '  python           : %s\n' "${python_path:-<not found>}"
   printf '  uv               : %s\n' "${uv_path:-<not found>}"
   printf '  skills_ok        : %s (synced=%d)\n' "$skills_ok" "$skills_count"

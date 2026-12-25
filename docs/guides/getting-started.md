@@ -25,9 +25,9 @@ cd "$env:USERPROFILE\.dotfiles"
 | **Linux / macOS / WSL2 / Git Bash** | `./install.sh --profile personal` | Injects `# >>> brandon-fox/dotfiles >>>` into `~/.bashrc`, `~/.bash_profile`, `~/.zshrc`; links or copies XDG configs and `${XDG_CONFIG_HOME}/agents/`. |
 | **Windows PowerShell 5.1 / 7+** | `.\install.ps1 -ProfileName personal` | Injects managed block into PowerShell `$PROFILE`; copies configs symlink-free with UTF-8 no-BOM encoding. |
 | **Devcontainers / Codespaces** | `./install.sh --yes` | Auto-detects `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` and selects the lightweight `devcontainer` profile. |
-| **Install user-space `mise` too** | `./install.sh --profile personal --install-mise` | Downloads `mise` into `~/.local/bin/mise` without `sudo` (`dotfiles-mise-bootstrap --dry-run` previews first). |
+| **Install user-space `mise` too** | `./install.sh --profile personal --install-mise` | Downloads `mise` into `~/.local/bin/mise` without `sudo` (`dotfiles-mise-bootstrap --dry-run` previews first), then installs the profile's pinned tools. On Windows: `.\install.ps1 -ProfileName personal -InstallMise`. |
 
-Pre-existing unmanaged files at target paths (`~/.config/starship.toml`, `~/.config/mise/config.toml`) are backed up once to `<file>.bak` before first replacement.
+Pre-existing unmanaged files at target paths (`~/.config/starship.toml`, `~/.config/mise/config.toml`) are backed up to `<file>.bak`, or `<file>.bak.<timestamp>` when that exists, before replacement. Unedited older versions are not backed up because git already has them.
 
 ## 3. Confirm Your Installation
 
@@ -111,12 +111,16 @@ mise run cleanroom-ci  # process clean room verification
 Keep machine-local overrides strictly outside the cloned repository:
 - **Shell environment (Unix/Git Bash)**: `~/.config/dotfiles/local.env` (sourced early) and `~/.config/dotfiles/local.sh` (interactive).
 - **PowerShell overrides**: `~/.config/dotfiles/local.ps1` (early) and `~/.config/dotfiles/local.post.ps1` (post-init).
-- **Local `mise` tools**: `~/.config/mise/mise.local.toml`.
+- **Local `mise` tools**: `~/.config/mise/mise.local.toml`. `mise use -g` writes to the managed `config.toml` instead, so on Windows an update moves that edit to a backup. On Linux and macOS that file is a link into the clone, so `dupdate` stops if the edit conflicts with an update.
 - **Local git identity & signing key**: `~/.config/git/config.local` (included by [config/git/config](../../config/git/config)).
 - **Local agent notes**: `~/.config/dotfiles/context.local.md` (see [context.local.md.example](../../templates/context.local.md.example)).
 - **Optional prompt badge & verbose `mise` status**: Set `export DOTFILES_PROMPT_PROFILE=1` in `local.env` (or `$env:DOTFILES_PROMPT_PROFILE = "1"` in `local.ps1`) to show the active profile in your prompt on multi-profile hosts; set `status.show_tools = true` in `~/.config/mise/mise.local.toml` if you want verbose `mise` hook-env output.
 
-## 7. Switching Profiles or Uninstalling Cleanly
+## 7. Updating
+
+Run `dupdate`. It stops without changing anything if the clone is not on `main` or has local commits. `dotfiles-doctor` and `ddoc` show how many commits you are behind.
+
+## 8. Switching Profiles or Uninstalling Cleanly
 
 - Change profile persistently with `printf 'work\n' > ~/.config/dotfiles/profile` (or unset `DOTFILES_PROFILE` and re-run `install.sh --profile <name>`), then run `dotfiles-agents sync`.
 - To remove cleanly: delete the `# >>> brandon-fox/dotfiles >>>` block from your shell RC / `$PROFILE`, remove the `[include]` line from `~/.gitconfig`, remove `~/.config/{dotfiles,mise,git/ignore,starship.toml,agents}` as desired, and restore any `.bak` files.

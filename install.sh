@@ -20,7 +20,7 @@ Options:
   --profile <personal|work|devcontainer>  Set dotfiles profile
   --overlay <dir>                         Attach private overlay directory
   --agents <list|all|none>                Opt-in harnesses: claude,gemini,codex, all, or none
-  --install-mise                          Install mise into ~/.local/bin (user-space)
+  --install-mise                          Install mise into ~/.local/bin if missing, and pinned tools
   --skip-mise                             Skip mise installation (default)
   --dry-run                               Print actions without modifying files
   --yes                                   Non-interactive mode
@@ -110,6 +110,13 @@ run_cmd() {
   fi
 }
 
+is_shipped_version() {
+  # True when installed file $1 is byte-identical to a committed version of repo file $2.
+  command -v git >/dev/null 2>&1 || return 1
+  blob="$(git hash-object --no-filters "$1" 2>/dev/null)" || return 1
+  [[ -n "$(git -C "$DOTFILES_DIR" log -1 --format=%H --find-object="$blob" HEAD -- "${2#"${DOTFILES_DIR}/"}" 2>/dev/null)" ]]
+}
+
 install_config_file() {
   src="$1"
   dest="$2"
@@ -132,13 +139,20 @@ install_config_file() {
     return 0
   fi
 
-  # Backup pre-existing unmanaged file once
-  if [[ -e "$dest" || -L "$dest" ]]; then
-    if [[ ! -e "${dest}.bak" ]]; then
-      mv "$dest" "${dest}.bak"
-    else
-      rm -rf "$dest"
-    fi
+  # Never discard an edit: unedited older versions are in git, anything else gets its own backup
+  if [[ -f "$dest" && ! -L "$dest" ]] && is_shipped_version "$dest" "$src"; then
+    rm -f "$dest"
+  elif [[ -e "$dest" || -L "$dest" ]]; then
+    bak="${dest}.bak"
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    n=0
+    while [[ -e "$bak" || -L "$bak" ]]; do
+      bak="${dest}.bak.${stamp}"
+      [[ "$n" -eq 0 ]] || bak="${bak}.${n}"
+      n=$((n + 1))
+    done
+    mv "$dest" "$bak"
+    printf 'Kept your edited copy: %s\n' "$bak"
   fi
 
   if [[ -n "${MSYSTEM:-}" ]] || ! ln -s "$src" "$dest" 2>/dev/null; then
@@ -437,6 +451,16 @@ elif [[ -x "${HOME}/.local/bin/mise" ]]; then
 fi
 if [[ -n "$mise_bin" && "$DRY_RUN" -eq 0 ]]; then
   "$mise_bin" trust "$DOTFILES_DIR" >/dev/null 2>&1 || true
+  if [[ "$INSTALL_MISE" -eq 1 ]]; then
+    # Run from $HOME so only the global config applies, not a repo's own mise.toml
+    # Same precedence as the shell: explicit flag, then environment, then the saved profile
+    saved_profile="$(tr -d '[:space:]' < "${XDG_CONFIG_HOME}/dotfiles/profile")"
+    tools_profile="${PROFILE:-${MISE_ENV:-${DOTFILES_PROFILE:-$saved_profile}}}"
+    if ! (cd "$HOME" && MISE_ENV="$tools_profile" DOTFILES_DIR="$DOTFILES_DIR" "$mise_bin" install); then
+      printf 'Configs are installed, but mise could not install every tool. Re-run: mise install\n' >&2
+      exit 1
+    fi
+  fi
 fi
 
 printf 'Dotfiles installed from %s\n' "$DOTFILES_DIR"

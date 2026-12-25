@@ -8,7 +8,7 @@ Minimal developer setup for **Linux**, **macOS**, **WSL2**, **devcontainers**, *
 
 | Feature | Capability | Details |
 | --- | --- | --- |
-| **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks and single `.bak` backups | [Getting Started](docs/guides/getting-started.md) |
+| **F1 Bootstrap** | Sub-second idempotent `install.sh` / `install.ps1` with delimited managed blocks, a backup of every edited config, and one-command updates | [Getting Started](docs/guides/getting-started.md) |
 | **F2 Profiles & Shells** | Auto-detected OS/profile (`personal`, `work`, `devcontainer`) and minimal base `config/mise/config.toml` (`uv`, `pipx:pre-commit`) | [ADR 0007](docs/adr/0007-minimalism-and-yagni-boundaries.md) |
 | **F3 Global `mise` Tasks** | 6 PEP 723 `uv run --script` tasks (`setup`, `pre-push`, `help`, `init-agent-rules`, `sync-agents`, `cleanroom`) delegating hooks to `repo-template` | [ADR 0001](docs/adr/0001-layout-and-delegation.md) |
 | **F4 Private Overlays & TLS** | External `DOTFILES_OVERLAY_DIR`, automatic 8-var corporate CA wiring, and `NO_PROXY` localhost protection | [Corporate Guide](docs/guides/corporate-and-cleanroom.md) |
@@ -34,9 +34,12 @@ cd ~/.dotfiles
 ```powershell
 git clone https://github.com/brandon-fox/dotfiles.git "$env:USERPROFILE\.dotfiles"
 cd "$env:USERPROFILE\.dotfiles"
-.\install.ps1 -ProfileName personal
+.\install.ps1 -ProfileName personal -InstallMise   # configs, mise, and pinned tools
 .\install.ps1 -ProfileName personal -Agents claude,gemini,codex
 ```
+
+### Stay up to date
+Run `dupdate` in any shell (`dotfiles-update` or `Update-Dotfiles`). It fast-forwards `main`, reinstalls, and never discards a config you edited: Windows keeps a backup, and elsewhere, where configs are links into the clone, it stops and tells you if your edit conflicts.
 
 ### Devcontainers & Corporate Workstations
 - **Devcontainers / Codespaces**: Run `./install.sh --yes`; `DEVCONTAINER`, `REMOTE_CONTAINERS`, `CODESPACES`, or `/.dockerenv` selects the lightweight `devcontainer` profile automatically.
@@ -60,6 +63,7 @@ cd "$env:USERPROFILE\.dotfiles"
 | Command | Purpose |
 | --- | --- |
 | `dotfiles-doctor [--json] [--strict]` | Inspect OS, active profile, overlay, CA bundle, `NO_PROXY`, `mise`, `git`, and agent sync status |
+| `dotfiles-update` | Fast-forward to `main` and reinstall configs, agent context, and pinned tools (`dupdate`) |
 | `dotfiles-verify [--json] [--strict]` | End-to-end local confirmation checklist across hooks, configs, agents context, skills, `mise` tasks, and doctor |
 | `dotfiles-agents [sync\|status\|list]` | Manage canonical `~/.config/agents/` and opt-in harness wiring (`dagents`) |
 | `dotfiles-cleanroom [test\|audit\|export-patch]` | Execute process/`--network=none` container clean rooms and leak/domain audits (`dclean`) |
@@ -67,7 +71,7 @@ cd "$env:USERPROFILE\.dotfiles"
 | `dotfiles-skills <list\|check\|sync>` | Discover, strictly validate, and sync public + private agent skill directories |
 | `dotfiles-mise-bootstrap [--dry-run]` | Install `mise` into `~/.local/bin` without `sudo` (proxy/CA aware) |
 | `dotfiles-leak-check` | Run the offline public repo leak scanner on tracked/staged files |
-| `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` / `Invoke-DotfilesCleanRoom` | Windows PowerShell parity functions (`ddoc`, `dverify`, `dagents`, `dclean`) |
+| `Update-Dotfiles` / `Get-DotfilesStatus` / `Test-DotfilesSetup` / `Sync-DotfilesAgents` / `Invoke-DotfilesCleanRoom` | Windows PowerShell parity functions (`dupdate`, `ddoc`, `dverify`, `dagents`, `dclean`) |
 
 ## Guides & Documentation
 
