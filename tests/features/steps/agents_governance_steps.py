@@ -155,6 +155,75 @@ def step_run_audit_patch(context) -> None:
     context.audit_res = proc
 
 
+def _run_leak_check(context, target: pathlib.Path, cwd: pathlib.Path) -> None:
+    home = _ensure_workdir(context) / "leak-home"
+    home.mkdir(exist_ok=True)
+    skip = ("LEAK_SCAN_TERMS", "DOTFILES_OVERLAY_DIR", "XDG_CONFIG_HOME")
+    env = {k: v for k, v in os.environ.items() if k not in skip}
+    env.update(HOME=str(home), USERPROFILE=str(home))
+    context.audit_res = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "check_leaks.py"), str(target)],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@given("a repo with a leak in a file with an accented name and in a UTF-16 file")
+def step_unusual_files(context) -> None:
+    repo = _ensure_workdir(context) / "unusual"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    leak = "/home/" + "alice/src\n"
+    (repo / "r\u00e9sum\u00e9.txt").write_text(leak, encoding="utf-8")
+    (repo / "powershell.txt").write_text(leak, encoding="utf-16")
+    context.leak_target = repo
+
+
+@when("I run the leak check on that repo")
+@when("I run the leak check on that path")
+def step_leak_check_target(context) -> None:
+    _run_leak_check(context, context.leak_target, _ensure_workdir(context))
+
+
+@then("the leak check fails and names both files")
+def step_names_both(context) -> None:
+    assert context.audit_res.returncode == 1, context.audit_res.stderr
+    lines = context.audit_res.stderr.splitlines()
+    assert len(lines) == 2, lines
+    assert any("powershell.txt:1" in line for line in lines), lines
+
+
+@given("a path that does not exist")
+def step_missing_path(context) -> None:
+    context.leak_target = _ensure_workdir(context) / "no-such-file.txt"
+
+
+@given("an overlay that lists a private term, and a shell without the dotfiles")
+def step_overlay_terms(context) -> None:
+    context.canary_term = "-".join(("project", "nightjar"))
+    terms = _ensure_workdir(context) / "leak-home/.config/dotfiles/overlay/leak-scan/terms.txt"
+    terms.parent.mkdir(parents=True)
+    terms.write_text(context.canary_term + "\n", encoding="utf-8")
+
+
+@when("I run the leak check on a file that holds the term")
+def step_leak_check_content(context) -> None:
+    work = _ensure_workdir(context)
+    (work / "notes.txt").write_text(context.canary_term, encoding="utf-8")
+    _run_leak_check(context, work / "notes.txt", work)
+
+
+@when("I run the leak check on a file named after the term")
+def step_leak_check_name(context) -> None:
+    work = _ensure_workdir(context)
+    named = work / f"{context.canary_term}.txt"
+    named.write_text("nothing private\n", encoding="utf-8")
+    _run_leak_check(context, named, work)
+
+
 @when("I run the First-ADE axiom validator on the repository")
 def step_run_axiom_validator(context) -> None:
     context.axiom_errors = check_axioms.validate_axioms(REPO_ROOT)

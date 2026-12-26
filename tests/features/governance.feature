@@ -17,6 +17,31 @@ Feature: Leak checks, push guard, and personal-agent governance
     And the confidential term is not printed
 
   @mocked
+  Scenario: Leak check reads files with unusual names and encodings
+    Given a repo with a leak in a file with an accented name and in a UTF-16 file
+    When I run the leak check on that repo
+    Then the leak check fails and names both files
+
+  @mocked
+  Scenario: Leak check fails on a path that does not exist
+    Given a path that does not exist
+    When I run the leak check on that path
+    Then the leak check fails
+
+  @mocked
+  Scenario: Private terms apply outside a dotfiles shell
+    Given an overlay that lists a private term, and a shell without the dotfiles
+    When I run the leak check on a file that holds the term
+    Then the leak check fails
+
+  @mocked
+  Scenario: Private term in a file name is caught without being printed
+    Given an overlay that lists a private term, and a shell without the dotfiles
+    When I run the leak check on a file named after the term
+    Then the leak check fails
+    And the confidential term is not printed
+
+  @mocked
   Scenario: Repository satisfies First-ADE axioms and SHA-pinned workflows
     When I run the First-ADE axiom validator on the repository
     Then axiom validation passes with zero errors

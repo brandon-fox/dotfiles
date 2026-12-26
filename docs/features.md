@@ -61,8 +61,8 @@ Six skills in [skills/](../skills): `grill-me`, `spec-first-adr`, `mise-cross-pl
 
 [check_leaks.py](../scripts/check_leaks.py) looks for home paths, secrets, personal emails, internal hosts and your private terms. A `work` install also refuses pushes to personal public repos.
 
-- **Promises:** a finding names the rule and the line, never the matched text. On Linux and macOS, git itself refuses the push, with no hook or Python needed.
-- **Limits:** the push guard stops accidents, not intent. The [work guide](guides/corporate-and-cleanroom.md) lists what gets past it. On Windows it needs the pre-push hook.
+- **Promises:** a finding names the rule and the line, never the matched text. A path that does not exist fails the check, and a binary file it cannot read is named. On Linux and macOS, git itself refuses the push, with no hook or Python needed.
+- **Limits:** the leak check does not read inside binary files such as images and PDFs. The push guard stops accidents, not intent. The [work guide](guides/corporate-and-cleanroom.md) lists what gets past it. On Windows it needs the pre-push hook.
 
 ## Self-checks and CI (F8)
 
