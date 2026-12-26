@@ -49,7 +49,7 @@
 
 ## Leak & Push Guards
 
-- **Leak check ([scripts/check_leaks.py](../scripts/check_leaks.py))**: Rejects home paths, secrets, non-noreply emails, internal hosts, and the terms in `LEAK_SCAN_TERMS`. Findings name the rule and the line, never the matched text.
+- **Leak check ([scripts/check_leaks.py](../scripts/check_leaks.py))**: Rejects home paths, secrets, non-noreply emails, internal hosts, and your private terms, from `LEAK_SCAN_TERMS` or else the overlay or user list. Findings name the rule and the line, never the matched text. A path that does not exist fails the check, and a binary file it cannot read is named.
 - **Push guard ([scripts/pre_push.py](../scripts/pre_push.py))**: Blocks pushes to personal public remotes when the profile is `work` or a corporate overlay is active.
 
 ## Documentation & Decisions

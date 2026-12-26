@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import tomllib
 
@@ -123,6 +124,138 @@ def test_internal_host_pattern(tmp_path: pathlib.Path, text: str, found: bool) -
     sample = tmp_path / "sample.txt"
     sample.write_text(text, encoding="utf-8")
     assert bool(check_leaks.scan_file(sample, [])) is found
+
+
+@pytest.fixture
+def leak_box(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    """An empty repo as the current folder, with a throwaway home and no private lists."""
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    home.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for var in ("LEAK_SCAN_TERMS", "DOTFILES_OVERLAY_DIR", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.chdir(repo)
+    return repo
+
+
+LEAK = "/home/" + "alice/src\n"
+TERM = "-".join(("project", "nightjar"))
+
+
+@pytest.mark.parametrize("name", ["r\u00e9sum\u00e9.txt", "\u65e5\u672c.txt", "a b.txt"])
+def test_leak_check_reads_unusual_file_names(leak_box: pathlib.Path, name: str) -> None:
+    (leak_box / name).write_text(LEAK, encoding="utf-8")
+    assert check_leaks.main([]) == 1
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "cp1252"])
+def test_leak_check_reads_other_encodings(leak_box: pathlib.Path, encoding: str) -> None:
+    (leak_box / "f.txt").write_text("caf\u00e9\n" + LEAK, encoding=encoding)
+    assert check_leaks.main([]) == 1
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "cp1252"])
+def test_private_lists_load_in_other_encodings(
+    leak_box: pathlib.Path, monkeypatch: pytest.MonkeyPatch, encoding: str
+) -> None:
+    lists = leak_box.parent
+    (lists / "terms.txt").write_text(TERM + "\ncaf\u00e9\n", encoding=encoding)
+    (lists / "deny.regex").write_text("codename-[0-9]\ncaf\u00e9\n", encoding=encoding)
+    monkeypatch.setenv("LEAK_SCAN_TERMS", str(lists / "terms.txt"))
+    for text in (TERM, "codename-7", "caf\u00e9"):
+        (leak_box / "f.txt").write_text(text, encoding="utf-8")
+        assert check_leaks.main(["--denylist", str(lists / "deny.regex")]) == 1, text
+
+
+def test_leak_check_fails_on_missing_path_and_still_scans_the_rest(
+    leak_box: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (leak_box / "f.txt").write_text(LEAK, encoding="utf-8")
+    assert check_leaks.main(["gone.txt", "f.txt"]) == 1
+    err = capsys.readouterr().err
+    assert "gone.txt" in err and "f.txt:1" in err
+
+
+def test_leak_check_fails_when_the_named_terms_file_is_missing(
+    leak_box: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LEAK_SCAN_TERMS", str(leak_box / "gone.txt"))
+    assert check_leaks.main([]) == 1
+    assert "LEAK_SCAN_TERMS" in capsys.readouterr().err
+
+
+def test_leak_check_names_a_binary_file_it_did_not_read(
+    leak_box: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (leak_box / "logo.bin").write_bytes(b"\x89\x00\x01")
+    assert check_leaks.main([]) == 0
+    assert "logo.bin" in capsys.readouterr().err
+
+
+def test_leak_check_reads_where_a_symlink_points(leak_box: pathlib.Path) -> None:
+    try:
+        (leak_box / "link").symlink_to(LEAK.strip())
+    except OSError:
+        pytest.skip("this machine does not allow symlinks")
+    assert check_leaks.main([]) == 1
+
+
+@pytest.mark.parametrize("place", ["dotfiles/overlay/leak-scan", "leak-scan"])
+@pytest.mark.parametrize("custom_xdg", [False, True])
+def test_private_terms_are_found_without_a_dotfiles_shell(
+    leak_box: pathlib.Path, monkeypatch: pytest.MonkeyPatch, place: str, custom_xdg: bool
+) -> None:
+    config = leak_box.parent / "home" / ".config"
+    if custom_xdg:
+        config = leak_box.parent / "xdg"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
+    (config / place).mkdir(parents=True)
+    (config / place / "terms.txt").write_text(TERM, encoding="utf-8")
+    (leak_box / "f.txt").write_text(TERM, encoding="utf-8")
+    assert check_leaks.main([]) == 1
+
+
+@pytest.mark.parametrize("as_argument", [False, True])
+def test_private_term_in_a_path_is_caught_and_masked(
+    leak_box: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    as_argument: bool,
+) -> None:
+    terms = leak_box.parent / "terms.txt"
+    terms.write_text(TERM, encoding="utf-8")
+    monkeypatch.setenv("LEAK_SCAN_TERMS", str(terms))
+    (leak_box / TERM).mkdir()
+    (leak_box / TERM / "f.txt").write_text("nothing private\n", encoding="utf-8")
+    if as_argument:  # scanning another repo from outside it
+        monkeypatch.chdir(leak_box.parent)
+    assert check_leaks.main([str(leak_box)] if as_argument else []) == 1
+    err = capsys.readouterr().err
+    assert "terms:1" in err and "f.txt" in err and TERM not in err
+
+    # The folders above a repo are not part of what gets published.
+    assert check_leaks.main([str(leak_box / TERM)]) == 0
+
+
+@pytest.mark.parametrize(
+    "terms", [["project", TERM], [TERM, "project"], ["jar", "nightj", "ject-n"]]
+)
+def test_overlapping_private_terms_are_masked_whole(
+    leak_box: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    terms: list[str],
+) -> None:
+    listed = leak_box.parent / "terms.txt"
+    listed.write_text("\n".join(terms), encoding="utf-8")
+    monkeypatch.setenv("LEAK_SCAN_TERMS", str(listed))
+    (leak_box / f"{TERM}.txt").write_text("nothing private\n", encoding="utf-8")
+    assert check_leaks.main([f"{TERM}.txt"]) == 1
+    err = capsys.readouterr().err
+    assert not [term for term in terms if term in err]
+    assert "night" not in err
 
 
 def test_configs_and_manifests_parse_cleanly() -> None:
