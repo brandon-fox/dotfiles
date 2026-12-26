@@ -14,10 +14,10 @@ The leak check SHALL read every text file it is given, whatever its name, in UTF
 
 ### Requirement: Private terms always apply
 
-The leak check SHALL use the list in `LEAK_SCAN_TERMS`, or else the overlay's list, or else the user's own list, from any shell. It SHALL fail when `LEAK_SCAN_TERMS` names a missing file. It SHALL also check file names, and SHALL NOT print a private term that is part of a path.
+The leak check SHALL use the list in `LEAK_SCAN_TERMS`, or else the overlay's list, or else the user's own list, from any shell. The overlay is the folder in `DOTFILES_OVERLAY_DIR`, or else the default one, so a folder set only in `local.env` or `local.ps1` needs a shell that loaded the dotfiles. It SHALL fail when `LEAK_SCAN_TERMS` names a missing file. It SHALL also check file names, and SHALL NOT print a private term that is part of a path.
 
 #### Scenario: Private terms apply outside a dotfiles shell
-- **WHEN** the overlay lists a private term and the shell has not loaded the dotfiles
+- **WHEN** the default overlay lists a private term and the shell has not loaded the dotfiles
 - **THEN** a file that holds the term fails the leak check
 
 #### Scenario: Private term in a file name is caught without being printed
