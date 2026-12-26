@@ -58,7 +58,7 @@ def decode(raw: bytes) -> str | None:
     """Text as UTF-8, UTF-16 (Windows PowerShell's default) or Windows-1252; None if binary."""
     if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return raw.decode("utf-16", errors="replace")
-    if b"\x00" in raw:
+    if b"\x00" in raw or raw.startswith(b"%PDF-"):
         return None
     try:
         return raw.decode("utf-8-sig")
@@ -122,7 +122,9 @@ def iter_repo_files(root: pathlib.Path) -> list[pathlib.Path]:
         return [
             p
             for p in root.rglob("*")
-            if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts
+            if (p.is_file() or p.is_symlink())
+            and ".git" not in p.parts
+            and "__pycache__" not in p.parts
         ]
 
 
@@ -152,7 +154,10 @@ def scan_file(
     if path.is_symlink():
         findings.extend(scan_text(os.readlink(path), f"{shown}:link", extra_patterns))
     if path.is_file():
-        text = decode(path.read_bytes())
+        try:
+            text = decode(path.read_bytes())
+        except OSError:
+            return [*findings, f"{shown}: could not be read, so not checked"]
         if text is None:
             print(f"{shown}: note: binary file, not checked", file=sys.stderr)
         else:

@@ -2,7 +2,7 @@
 
 ### Requirement: No file is skipped in silence
 
-The leak check SHALL read every text file it is given, whatever its name, in UTF-8, in UTF-16 with a byte-order mark, or in Windows-1252. It SHALL check where a symlink points. It SHALL fail when a path does not exist, and SHALL name each binary file it did not check.
+The leak check SHALL read every text file it is given, whatever its name, in UTF-8, in UTF-16 with a byte-order mark, or in Windows-1252. It SHALL check where a symlink points. It SHALL fail when a path does not exist or cannot be opened, and SHALL name each binary file it did not check.
 
 #### Scenario: Leak check reads files with unusual names and encodings
 - **WHEN** a repo holds a leak in a file with an accented name and another in a UTF-16 file

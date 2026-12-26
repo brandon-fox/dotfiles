@@ -186,20 +186,43 @@ def test_leak_check_fails_when_the_named_terms_file_is_missing(
     assert "LEAK_SCAN_TERMS" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("raw", [b"\x89\x00\x01", b"%PDF-1.7\nstream\nGar8O~>\n"])
 def test_leak_check_names_a_binary_file_it_did_not_read(
-    leak_box: pathlib.Path, capsys: pytest.CaptureFixture[str]
+    leak_box: pathlib.Path, capsys: pytest.CaptureFixture[str], raw: bytes
 ) -> None:
-    (leak_box / "logo.bin").write_bytes(b"\x89\x00\x01")
+    (leak_box / "logo.bin").write_bytes(raw)
     assert check_leaks.main([]) == 0
     assert "logo.bin" in capsys.readouterr().err
 
 
-def test_leak_check_reads_where_a_symlink_points(leak_box: pathlib.Path) -> None:
+def test_leak_check_reports_an_unreadable_file_and_scans_the_rest(
+    leak_box: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (leak_box / "a-locked.txt").write_text("x", encoding="utf-8")
+    (leak_box / "b.txt").write_text(LEAK, encoding="utf-8")
+    read_bytes = pathlib.Path.read_bytes
+
+    def locked(path: pathlib.Path) -> bytes:
+        if path.name == "a-locked.txt":
+            raise PermissionError(13, "Permission denied", str(path))
+        return read_bytes(path)
+
+    # chmod can't lock a file from root or on Windows.
+    monkeypatch.setattr(pathlib.Path, "read_bytes", locked)
+    assert check_leaks.main(["a-locked.txt", "b.txt"]) == 1
+    err = capsys.readouterr().err
+    assert "a-locked.txt" in err and "b.txt:1" in err
+
+
+@pytest.mark.parametrize("in_git", [True, False])
+def test_leak_check_reads_where_a_symlink_points(leak_box: pathlib.Path, in_git: bool) -> None:
+    folder = leak_box if in_git else leak_box.parent / "plain"
+    folder.mkdir(exist_ok=True)
     try:
-        (leak_box / "link").symlink_to(LEAK.strip())
+        (folder / "link").symlink_to(LEAK.strip())
     except OSError:
         pytest.skip("this machine does not allow symlinks")
-    assert check_leaks.main([]) == 1
+    assert check_leaks.main([str(folder)]) == 1
 
 
 @pytest.mark.parametrize("place", ["dotfiles/overlay/leak-scan", "leak-scan"])
