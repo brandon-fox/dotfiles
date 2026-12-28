@@ -62,7 +62,12 @@ case "$cmd" in
     abs_target="$(cd "$target" && pwd)"
 
     cfg_dir="${XDG_CONFIG_HOME}/dotfiles"
+    overlay_link="${cfg_dir}/overlay"
     mkdir -p "$cfg_dir"
+    # Given our own link, follow it. Linking it to itself would lose the overlay.
+    if [ -L "$overlay_link" ] && [ "${abs_target##*/}" = overlay ] && [ "${abs_target%/*}" -ef "$cfg_dir" ]; then
+      abs_target="$(cd -P "$target" && pwd)"
+    fi
     local_env="${cfg_dir}/local.env"
 
     # Update or append DOTFILES_OVERLAY_DIR in local.env cleanly
@@ -89,7 +94,6 @@ case "$cmd" in
     mv "$tmp_ps1" "$local_ps1"
 
     # Wire ~/.config/dotfiles/overlay symlink, or copy gitconfig on Windows when symlinks fail
-    overlay_link="${cfg_dir}/overlay"
     if [ -L "$overlay_link" ]; then
       rm -f "$overlay_link"
     fi
@@ -100,7 +104,7 @@ case "$cmd" in
           cp "${abs_target}/gitconfig" "${overlay_link}/gitconfig"
         fi
       fi
-    elif [ -d "$overlay_link" ] && [ -r "${abs_target}/gitconfig" ]; then
+    elif [ -d "$overlay_link" ] && ! [ "$abs_target" -ef "$overlay_link" ] && [ -r "${abs_target}/gitconfig" ]; then
       cp "${abs_target}/gitconfig" "${overlay_link}/gitconfig"
     fi
 

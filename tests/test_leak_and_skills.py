@@ -81,11 +81,13 @@ def test_private_terms_and_internal_hosts_are_caught_without_being_printed(
     terms = tmp_path / "terms.txt"
     terms.write_text(f"{term}\n", encoding="utf-8")
     monkeypatch.setenv("LEAK_SCAN_TERMS", str(terms))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     sample = tmp_path / "sample.txt"
 
     def scan(line: str) -> tuple[int, str]:
         sample.write_text(line + "\n", encoding="utf-8")
-        rc = check_leaks.main([str(sample), "--denylist", str(tmp_path / "none")])
+        rc = check_leaks.main([str(sample)])
         return rc, capsys.readouterr().err
 
     rc, err = scan(f"url = https://{host}/api")
@@ -162,11 +164,13 @@ def test_private_lists_load_in_other_encodings(
 ) -> None:
     lists = leak_box.parent
     (lists / "terms.txt").write_text(TERM + "\ncaf\u00e9\n", encoding=encoding)
-    (lists / "deny.regex").write_text("codename-[0-9]\ncaf\u00e9\n", encoding=encoding)
+    denylist = pathlib.Path.home() / ".config" / "dotfiles" / "leak-denylist.regex"
+    denylist.parent.mkdir(parents=True)
+    denylist.write_text("codename-[0-9]\ncaf\u00e9\n", encoding=encoding)
     monkeypatch.setenv("LEAK_SCAN_TERMS", str(lists / "terms.txt"))
     for text in (TERM, "codename-7", "caf\u00e9"):
         (leak_box / "f.txt").write_text(text, encoding="utf-8")
-        assert check_leaks.main(["--denylist", str(lists / "deny.regex")]) == 1, text
+        assert check_leaks.main([]) == 1, text
 
 
 def test_leak_check_fails_on_missing_path_and_still_scans_the_rest(

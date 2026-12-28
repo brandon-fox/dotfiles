@@ -16,7 +16,7 @@ Do not open a public issue or pull request with the details.
 
 ## Supported Versions
 
-Only the latest commit on `main` is supported. There are no maintained release branches.
+The latest commit on `main` and the newest release are supported. A fix lands on `main` first and then ships as a new release. Older releases get no fixes.
 
 ## Security Guarantees
 

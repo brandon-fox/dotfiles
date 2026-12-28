@@ -193,19 +193,14 @@ def scan_text(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Scan files for public repo leaks.")
     parser.add_argument("paths", nargs="*", help="Files or directories to scan.")
-    parser.add_argument(
-        "--denylist",
-        type=pathlib.Path,
-        default=pathlib.Path.home() / ".config" / "dotfiles" / "leak-denylist.regex",
-        help="Optional local regex denylist file.",
-    )
     args = parser.parse_args(argv)
 
     terms_path = find_terms_file()
     if terms_path and not terms_path.is_file():
         print("LEAK_SCAN_TERMS names a file that does not exist.", file=sys.stderr)
         return 1
-    extra_patterns = load_denylist(args.denylist) + load_literal_terms(terms_path)
+    denylist = pathlib.Path.home() / ".config" / "dotfiles" / "leak-denylist.regex"
+    extra_patterns = load_denylist(denylist) + load_literal_terms(terms_path)
 
     all_findings: list[str] = []
     for target in map(pathlib.Path, args.paths or ["."]):
