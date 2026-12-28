@@ -134,7 +134,7 @@ Run `dupdate`. It stops without changing anything if the clone is not on `main` 
 
 ## 8. Switching Profiles or Uninstalling Cleanly
 
-- Change profile with `./install.sh --profile <name>` or `.\install.ps1 -ProfileName <name>`, and unset `DOTFILES_PROFILE` if you set it. Editing the saved profile by hand skips the work profile's git settings and push refusal.
+- Change profile with `./install.sh --profile <name>` or `.\install.ps1 -ProfileName <name>`, and unset `DOTFILES_PROFILE` if you set it. `install.sh` also reads a plain `DOTFILES_PROFILE=` line in `local.env`. Run it again after you change that line or the saved profile, because the work profile's git settings and push refusal are set at install time.
 - To remove dotfiles on Linux or macOS: run `./install.sh --uninstall` (add `--dry-run` to preview). It removes only what the installer added, restores replaced files, and keeps anything you added since. mise and its tools stay; `mise implode` removes them.
 - Installs made before `--uninstall` existed have no record of the original files. The managed blocks and links are still removed; restore any `.bak` files by hand.
 - On Windows, by hand: delete the `# >>> brandon-fox/dotfiles >>>` block from `$PROFILE`, remove each `[include]` in `~/.gitconfig` whose path is in this repo (leave the rest), remove `~/.config/{dotfiles,mise,git/ignore,starship.toml,agents}` as desired, and restore any `.bak` files.

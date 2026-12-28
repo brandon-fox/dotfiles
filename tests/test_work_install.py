@@ -130,8 +130,28 @@ class CompanyHome:
     def uninstall(self, args: str = "") -> str:
         return self.install(f"--uninstall {args}")
 
+    def attach(self, overlay: str) -> None:
+        tool = f"{to_bash_path(self.repo, BASH_EXE)}/bin/dotfiles-overlay"
+        res = self.run(f'"{tool}" attach "{overlay}"')
+        assert res.returncode == 0, res.stdout + res.stderr
+
     def git(self, key: str) -> str:
         return self.run(f"git config --get {key}").stdout.strip()
+
+
+def run_powershell(script: str) -> subprocess.CompletedProcess[str]:
+    assert PWSH is not None
+    return subprocess.run(
+        [PWSH, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+        capture_output=True, text=True, check=False,
+    )
+
+
+def ps_install(home: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    return run_powershell(
+        f"& '{REPO_ROOT / 'install.ps1'}' -ProfileName personal -HomeDir '{home}' "
+        f"-ProfilePath '{home / 'profile.ps1'}'"
+    )
 
 
 pythons = pytest.mark.parametrize("python", [sys.executable, None], ids=["python", "no-python"])
@@ -636,3 +656,64 @@ def test_powershell_install_keeps_git_settings_and_skills(
     assert box.read(".claude/skills/grill-me/SKILL.md") == "company version\n"
     assert box.read(".claude/skills/grill-me/notes.md") == "my notes\n"
     assert (box.home / ".claude" / "skills" / "corp-tls-proxy-debug" / "SKILL.md").is_file()
+
+
+@pytest.mark.skipif(PWSH is None, reason="No PowerShell available")
+def test_powershell_agent_sync_leaves_a_damaged_file_alone(tmp_path: pathlib.Path) -> None:
+    box = CompanyHome(tmp_path)
+    damaged = "# Mine\n<!-- >>> brandon-fox/dotfiles >>> -->\nold\nmy notes\n"
+    box.file(".claude/CLAUDE.md", damaged)
+    res = run_powershell(
+        f"$ErrorActionPreference = 'Stop'; . '{REPO_ROOT / 'powershell' / 'helpers.ps1'}'; "
+        f"function Resolve-DotfilesPython {{ $null }}; Sync-DotfilesAgents -HomeDir '{box.home}' "
+        f"-Agents claude -ProfileName personal -DotfilesDir '{REPO_ROOT}'"
+    )
+    assert res.returncode != 0
+    assert "CLAUDE.md" in res.stdout + res.stderr
+    assert box.read(".claude/CLAUDE.md") == damaged
+
+
+@pytest.mark.skipif(PWSH is None, reason="No PowerShell available")
+def test_powershell_install_keeps_text_after_a_marker_with_an_ansi_space(
+    tmp_path: pathlib.Path,
+) -> None:
+    # Windows PowerShell 5.1 reads this byte as a no-break space, the block check does not.
+    profile = tmp_path / "profile.ps1"
+    profile.write_bytes(b"# >>> brandon-fox/dotfiles >>>\xa0\nSet-Alias mine dir\n")
+    res = run_powershell(
+        "if ($PSVersionTable.PSVersion.Major -gt 5) { "
+        "$PSDefaultParameterValues['Get-Content:Encoding'] = "
+        "[System.Text.Encoding]::GetEncoding(28591) }; "
+        f"& '{REPO_ROOT / 'install.ps1'}' -ProfileName personal -HomeDir '{tmp_path}' "
+        f"-ProfilePath '{profile}'"
+    )
+    assert b"Set-Alias mine dir" in profile.read_bytes(), res.stdout + res.stderr
+
+
+@pythons
+def test_profile_in_local_env_decides_the_install(
+    tmp_path: pathlib.Path, python: str | None
+) -> None:
+    box = CompanyHome(tmp_path, python)
+    box.file(
+        ".config/dotfiles/local.env", 'touch "$HOME/ran"\nexport DOTFILES_PROFILE="work"  # mine\n'
+    )
+    assert "gitconfig.work" not in box.read(".gitconfig")
+    assert "Kept your existing" in box.install("--yes --dry-run")
+    assert not (box.home / "ran").exists(), "a preview runs nothing of yours"
+    box.install("--yes")
+    assert "gitconfig.work" in box.read(".gitconfig")
+    assert "Profile: Work" in box.read(".config/agents/AGENTS.md")
+    assert box.read(".config/dotfiles/profile") == "work\n"
+    # An explicit flag still wins
+    box.install("--profile personal --yes")
+    assert "gitconfig.work" not in box.read(".gitconfig")
+
+
+def test_a_real_overlay_folder_in_the_default_place_can_be_attached(
+    tmp_path: pathlib.Path,
+) -> None:
+    box = CompanyHome(tmp_path)
+    box.file(".config/dotfiles/overlay/gitconfig", "[user]\n\tname = Overlay\n")
+    box.attach(".config/dotfiles/overlay")
+    assert "Overlay" in box.read(".config/dotfiles/overlay/gitconfig")

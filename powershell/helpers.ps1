@@ -181,6 +181,20 @@ function Write-DotfilesUtf8NoBom {
     [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
 }
 
+function Assert-DotfilesBlockWhole {
+    # Everything after an unclosed block would count as ours and be deleted, so refuse to edit the file.
+    param([string]$Path, [string]$Begin, [string]$End)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    $open = $false
+    $damaged = $false
+    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+        $text = $line.Trim(" `t")
+        if ($text -eq $Begin) { $damaged = $damaged -or $open; $open = $true }
+        if ($text -eq $End) { $damaged = $damaged -or -not $open; $open = $false }
+    }
+    if ($damaged -or $open) { throw "$Path has a damaged dotfiles block. It was not changed." }
+}
+
 function Update-DotfilesMarkdownBlock {
     param(
         [string]$TargetPath,
@@ -189,13 +203,14 @@ function Update-DotfilesMarkdownBlock {
     )
     $beginMarker = "<!-- >>> brandon-fox/dotfiles >>> -->"
     $endMarker = "<!-- <<< brandon-fox/dotfiles <<< -->"
+    Assert-DotfilesBlockWhole -Path $TargetPath -Begin $beginMarker -End $endMarker
 
     $kept = New-Object System.Collections.Generic.List[string]
     if (Test-Path -LiteralPath $TargetPath -PathType Leaf) {
         $raw = ([System.IO.File]::ReadAllText($TargetPath)) -replace "`r`n", "`n"
         $inBlock = $false
         foreach ($line in ($raw -split "`n")) {
-            $trimmed = $line.Trim()
+            $trimmed = $line.Trim(" `t")
             if ($trimmed -eq $beginMarker) { $inBlock = $true; continue }
             if ($trimmed -eq $endMarker) { $inBlock = $false; continue }
             if (-not $inBlock) { $kept.Add($line) }

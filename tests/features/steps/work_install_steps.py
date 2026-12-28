@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -16,7 +17,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.check_leaks import iter_repo_files  # noqa: E402
 from tests.conftest import to_bash_path  # noqa: E402
-from tests.test_work_install import BASH_EXE, CompanyHome  # noqa: E402
+from tests.test_work_install import BASH_EXE, MISE, PWSH, CompanyHome, ps_install  # noqa: E402
 
 REPO_URL = "https://github.com/brandon-fox/dotfiles.git"
 
@@ -155,3 +156,55 @@ def step_install_isolated(context) -> None:
 def step_verify_ok(context) -> None:
     assert context.result.returncode == 0, context.result.stdout + context.result.stderr
     assert json.loads(context.result.stdout)["ok"] is True, context.result.stdout
+
+
+@when("I install with PowerShell")
+def step_install_powershell(context) -> None:
+    if PWSH is None:
+        context.scenario.skip("needs PowerShell")
+        return
+    context.result = ps_install(context.company.home)
+
+
+@when("I read the shared git settings")
+def step_read_git_defaults(context) -> None:
+    cmd = ["git", "config", "-f", str(REPO_ROOT / "config/git/defaults"), "merge.conflictStyle"]
+    context.style = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+@then("the conflict style is one that git 2.32 knows")
+def step_conflict_style(context) -> None:
+    assert context.style in ("merge", "diff3"), context.style
+
+
+@given("only local.env names the work profile")
+def step_local_env_work(context) -> None:
+    context.company.file(".config/dotfiles/profile", "personal\n")
+    context.company.file(".config/dotfiles/local.env", 'export DOTFILES_PROFILE="work"\n')
+
+
+@when("I install without naming a profile")
+def step_install_no_profile(context) -> None:
+    context.company.install("--agents all --yes")
+
+
+@then("the company's own mise config is kept")
+def step_mise_kept(context) -> None:
+    assert context.company.read(".config/mise/config.toml") == MISE
+
+
+@given("an attached private overlay")
+def step_attached_overlay(context) -> None:
+    box = context.company
+    box._write(box.home.parent / "overlay" / "gitconfig", "[user]\n\tname = Overlay\n")
+    box.attach("../overlay")
+
+
+@when("I attach the default overlay path")
+def step_attach_default(context) -> None:
+    context.company.attach(".config/dotfiles/overlay")
+
+
+@then("the overlay can still be read through the default path")
+def step_overlay_readable(context) -> None:
+    assert "Overlay" in context.company.read(".config/dotfiles/overlay/gitconfig")

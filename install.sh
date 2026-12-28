@@ -94,8 +94,17 @@ detect_default_profile() {
   fi
 }
 
+# In the shell, local.env has the last word. Read it as text, because a preview runs nothing of yours.
+LOCAL_PROFILE=""
+if [[ -r "${XDG_CONFIG_HOME}/dotfiles/local.env" ]]; then
+  LOCAL_PROFILE="$(sed -nE 's/^(export[[:space:]]+)?DOTFILES_PROFILE=//p' "${XDG_CONFIG_HOME}/dotfiles/local.env" |
+    tail -n 1 | sed 's/#.*//' | tr -d "\"'[:space:]")"
+  # Only a plain name counts, not an expression
+  case "$LOCAL_PROFILE" in personal|work|devcontainer) ;; *) LOCAL_PROFILE="" ;; esac
+fi
+
 if [[ -z "$PROFILE" && ! -r "${XDG_CONFIG_HOME}/dotfiles/profile" ]]; then
-  PROFILE="${DOTFILES_PROFILE:-$(detect_default_profile)}"
+  PROFILE="${LOCAL_PROFILE:-${DOTFILES_PROFILE:-$(detect_default_profile)}}"
 fi
 
 if [[ -n "$PROFILE" ]]; then
@@ -108,8 +117,8 @@ if [[ -n "$PROFILE" ]]; then
   esac
 fi
 
-# Same precedence as the shell: flag, then environment, then the saved profile
-ACTIVE_PROFILE="${PROFILE:-${DOTFILES_PROFILE:-}}"
+# Same precedence as the shell: flag, then local.env, then environment, then the saved profile
+ACTIVE_PROFILE="${PROFILE:-${LOCAL_PROFILE:-${DOTFILES_PROFILE:-}}}"
 if [[ -z "$ACTIVE_PROFILE" ]]; then
   ACTIVE_PROFILE="$(tr -d '[:space:]' < "${XDG_CONFIG_HOME}/dotfiles/profile")"
 fi
@@ -545,10 +554,7 @@ sync_agents() {
   fi
 
   if [[ -n "$py" && -r "${DOTFILES_DIR}/scripts/sync_agents.py" ]]; then
-    sync_args=(sync --dotfiles-dir "$DOTFILES_DIR")
-    if [[ -n "$PROFILE" ]]; then
-      sync_args+=(--profile "$PROFILE")
-    fi
+    sync_args=(sync --dotfiles-dir "$DOTFILES_DIR" --profile "$ACTIVE_PROFILE")
     if [[ -n "$OVERLAY" ]]; then
       sync_args+=(--overlay "$OVERLAY")
     fi
@@ -926,9 +932,7 @@ if [[ -n "$mise_bin" && "$DRY_RUN" -eq 0 ]]; then
   "$mise_bin" trust "$DOTFILES_DIR" >/dev/null 2>&1 || true
   if [[ "$INSTALL_MISE" -eq 1 ]]; then
     # Run from $HOME so only the global config applies, not a repo's own mise.toml
-    # Same precedence as the shell: explicit flag, then environment, then the saved profile
-    saved_profile="$(tr -d '[:space:]' < "${XDG_CONFIG_HOME}/dotfiles/profile")"
-    tools_profile="${PROFILE:-${MISE_ENV:-${DOTFILES_PROFILE:-$saved_profile}}}"
+    tools_profile="${PROFILE:-${MISE_ENV:-$ACTIVE_PROFILE}}"
     if ! (cd "$HOME" && MISE_ENV="$tools_profile" DOTFILES_DIR="$DOTFILES_DIR" "$mise_bin" install); then
       printf 'Configs are installed, but mise could not install every tool. Re-run: mise install\n' >&2
       exit 1

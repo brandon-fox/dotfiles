@@ -21,7 +21,7 @@
 	colorMoved = default
 
 [merge]
-	conflictStyle = zdiff3
+	conflictStyle = diff3
 
 [gpg]
 	format = ssh

@@ -94,9 +94,6 @@ function Update-ManagedProfileBlock {
         [string]$TargetProfile,
         [string]$DotfilesRoot
     )
-    $beginMarker = "# >>> brandon-fox/dotfiles >>>"
-    $endMarker = "# <<< brandon-fox/dotfiles <<<"
-
     if ($DryRun) {
         Write-Output "[dry-run] update managed block in $TargetProfile"
         return
@@ -107,11 +104,11 @@ function Update-ManagedProfileBlock {
     if (Test-Path -LiteralPath $TargetProfile -PathType Leaf) {
         $inBlock = $false
         foreach ($line in (Get-Content -LiteralPath $TargetProfile)) {
-            if ($line -eq $beginMarker) {
+            if ($line.Trim(" `t") -eq $beginMarker) {
                 $inBlock = $true
                 continue
             }
-            if ($line -eq $endMarker) {
+            if ($line.Trim(" `t") -eq $endMarker) {
                 $inBlock = $false
                 continue
             }
@@ -168,6 +165,12 @@ function Update-GitConfigInclude {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($gitconfig, ($snippet + $existing + $own), $utf8NoBom)
 }
+
+. (Join-Path $DotfilesDir "powershell\helpers.ps1")
+$beginMarker = "# >>> brandon-fox/dotfiles >>>"
+$endMarker = "# <<< brandon-fox/dotfiles <<<"
+# Before the first change, so a damaged profile never leaves a partial install
+Assert-DotfilesBlockWhole -Path $ProfilePath -Begin $beginMarker -End $endMarker
 
 # 1. Create directories
 foreach ($d in @($DotfilesCfgDir, $MiseCfgDir, $GitCfgDir, $LocalBinDir)) {
@@ -237,7 +240,6 @@ if ($Overlay) {
 }
 
 # 7. Sync canonical ~/.config/agents context & skills (and opt-in harnesses)
-. (Join-Path $DotfilesDir "powershell\helpers.ps1")
 $syncParams = @{
     DotfilesDir = $DotfilesDir
     HomeDir     = $HomeDir
