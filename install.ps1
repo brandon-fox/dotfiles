@@ -104,11 +104,11 @@ function Update-ManagedProfileBlock {
     if (Test-Path -LiteralPath $TargetProfile -PathType Leaf) {
         $inBlock = $false
         foreach ($line in (Get-Content -LiteralPath $TargetProfile)) {
-            if ($line.Trim() -eq $beginMarker) {
+            if ($line.Trim(" `t") -eq $beginMarker) {
                 $inBlock = $true
                 continue
             }
-            if ($line.Trim() -eq $endMarker) {
+            if ($line.Trim(" `t") -eq $endMarker) {
                 $inBlock = $false
                 continue
             }

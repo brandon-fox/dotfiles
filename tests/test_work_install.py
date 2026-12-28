@@ -673,6 +673,23 @@ def test_powershell_agent_sync_leaves_a_damaged_file_alone(tmp_path: pathlib.Pat
     assert box.read(".claude/CLAUDE.md") == damaged
 
 
+@pytest.mark.skipif(PWSH is None, reason="No PowerShell available")
+def test_powershell_install_keeps_text_after_a_marker_with_an_ansi_space(
+    tmp_path: pathlib.Path,
+) -> None:
+    # Windows PowerShell 5.1 reads this byte as a no-break space, the block check does not.
+    profile = tmp_path / "profile.ps1"
+    profile.write_bytes(b"# >>> brandon-fox/dotfiles >>>\xa0\nSet-Alias mine dir\n")
+    res = run_powershell(
+        "if ($PSVersionTable.PSVersion.Major -gt 5) { "
+        "$PSDefaultParameterValues['Get-Content:Encoding'] = "
+        "[System.Text.Encoding]::GetEncoding(28591) }; "
+        f"& '{REPO_ROOT / 'install.ps1'}' -ProfileName personal -HomeDir '{tmp_path}' "
+        f"-ProfilePath '{profile}'"
+    )
+    assert b"Set-Alias mine dir" in profile.read_bytes(), res.stdout + res.stderr
+
+
 @pythons
 def test_profile_in_local_env_decides_the_install(
     tmp_path: pathlib.Path, python: str | None

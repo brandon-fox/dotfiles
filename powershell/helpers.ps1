@@ -188,7 +188,7 @@ function Assert-DotfilesBlockWhole {
     $open = $false
     $damaged = $false
     foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
-        $text = $line.Trim()
+        $text = $line.Trim(" `t")
         if ($text -eq $Begin) { $damaged = $damaged -or $open; $open = $true }
         if ($text -eq $End) { $damaged = $damaged -or -not $open; $open = $false }
     }
@@ -210,7 +210,7 @@ function Update-DotfilesMarkdownBlock {
         $raw = ([System.IO.File]::ReadAllText($TargetPath)) -replace "`r`n", "`n"
         $inBlock = $false
         foreach ($line in ($raw -split "`n")) {
-            $trimmed = $line.Trim()
+            $trimmed = $line.Trim(" `t")
             if ($trimmed -eq $beginMarker) { $inBlock = $true; continue }
             if ($trimmed -eq $endMarker) { $inBlock = $false; continue }
             if (-not $inBlock) { $kept.Add($line) }
